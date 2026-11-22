@@ -1,0 +1,33 @@
+# 0003. Draft tokens, and publishing only by a person
+
+- Status: Accepted
+- Date: 2026-11-22
+
+## Context
+
+The agent that does an upgrade should hand in the round without a browser, but what goes out
+on the official @atualizacoes account must be seen and approved by a person. goweb's API
+tokens (its decision 0008) are read only, and `RequireToken` lets a browser session through
+when there is no `Authorization` header, without a CSRF check.
+
+## Decision
+
+- `POST /api/drafts` creates a draft and does nothing else. It takes only a token from its own
+  file (`draft-tokens.json`, `updates token add <name>`), apart from any read token. A request
+  without `Authorization` is refused before `RequireToken`, so no session (and no other
+  bolha.* site) can use the route. goweb is not changed.
+- Editing, publishing and discarding are pages behind sign-in (bolha.us: Fundador admin, Magos
+  editor, others viewer) and CSRF. No token reaches them.
+- Publishing posts exactly what the person saw: the form carries the SHA-256 of the previewed
+  text, checked again after the round is locked as `publishing`. The post uses the round id as
+  Mastodon's `Idempotency-Key`, so a retry never posts twice.
+- Everything that goes into the post is validated: single-line fields, a narrow character set
+  for names (no `@`, `#` or Markdown), versions and hosts by pattern, https for links, and the
+  vaults never get an address.
+- With no `UPDATES_MASTODON_TOKEN`, posting is off and only "site only" publishes.
+
+## Consequences
+
+An agent can fill the drafts list but never publish; a leaked draft token costs drafts to
+discard, not posts. Publishing by API after an approval in chat would need another decision
+(a publish scope with its own audit).

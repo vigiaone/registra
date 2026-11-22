@@ -1,6 +1,6 @@
-// updates is the starting point of our Go web apps: one static binary, server-rendered
-// pages in PT and EN, release notes from CHANGELOG.md and the headers and limits every
-// app needs. Replace this comment with what the app does. See README.md.
+// updates is the bolha's release log: each batch of upgrades becomes a round, sent as a
+// draft by the agent that did the work, and published by a person to updates.bolha.io and,
+// as one post, to the @atualizacoes account on bolha.us. See README.md.
 package main
 
 import (
@@ -10,13 +10,20 @@ import (
 	"flag"
 	"fmt"
 	"html/template"
+	"io"
 	"log"
 	"net"
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
+	"strconv"
+	"strings"
 	"syscall"
 	"time"
+	_ "time/tzdata" // the rounds are dated in America/Sao_Paulo; distroless has no zoneinfo
+
+	"gitlab.gutocarvalho.net/open/gcn/goweb/auth"
 )
 
 //go:embed templates/*.html
@@ -28,9 +35,16 @@ var assetFS embed.FS
 // config holds every setting. All of them come from UPDATES_* environment variables
 // (see .env.example); nothing is read from disk.
 type config struct {
-	listen string // address to listen on, host:port; ":8080" listens on every address
-	lang   string // language when the browser asks for neither pt nor en
-	family string // bolha (yellow) or gcn (red): the look, see VISUAL.md
+	listen     string // address to listen on, host:port; ":8080" listens on every address
+	lang       string // language when the browser asks for neither pt nor en; also the feeds'
+	family     string // bolha (yellow) or gcn (red): the look, see VISUAL.md
+	dataDir    string // the SQLite file and the draft tokens
+	baseURL    string // public URL, no trailing slash (links in posts and feeds)
+	maxChars   int    // the instance's post limit
+	instance   string // the Mastodon instance of the official account
+	token      string // the official account's token; empty = posting off
+	visibility string
+	auth       auth.Config
 }
 
 func env(key, fallback string) string {
@@ -40,11 +54,17 @@ func env(key, fallback string) string {
 	return fallback
 }
 
-func loadConfig() (config, error) {
+// loadConfig reads the settings. withAuth: the web server needs sign-in; the commands don't.
+func loadConfig(withAuth bool) (config, error) {
 	c := config{
-		listen: env("UPDATES_LISTEN", ":8080"),
-		lang:   env("UPDATES_LANG", "en"),
-		family: env("UPDATES_FAMILY", "bolha"),
+		listen:     env("UPDATES_LISTEN", ":8080"),
+		lang:       env("UPDATES_LANG", "pt"),
+		family:     env("UPDATES_FAMILY", "bolha"),
+		dataDir:    env("UPDATES_DATA_DIR", "data"),
+		baseURL:    strings.TrimRight(env("UPDATES_BASE_URL", ""), "/"),
+		instance:   strings.TrimRight(env("UPDATES_MASTODON_INSTANCE", "https://bolha.us"), "/"),
+		token:      strings.TrimSpace(os.Getenv("UPDATES_MASTODON_TOKEN")),
+		visibility: env("UPDATES_POST_VISIBILITY", "public"),
 	}
 	if c.family != "bolha" && c.family != "gcn" {
 		return c, fmt.Errorf("UPDATES_FAMILY must be bolha or gcn, got %q", c.family)
@@ -54,6 +74,25 @@ func loadConfig() (config, error) {
 	}
 	if _, ok := translations[c.lang]; !ok {
 		return c, fmt.Errorf("UPDATES_LANG must be pt or en, got %q", c.lang)
+	}
+	if !strings.HasPrefix(c.instance, "https://") {
+		return c, fmt.Errorf("UPDATES_MASTODON_INSTANCE must be an https URL, got %q", c.instance)
+	}
+	switch c.visibility {
+	case "public", "unlisted", "private", "direct":
+	default:
+		return c, fmt.Errorf("UPDATES_POST_VISIBILITY must be public, unlisted, private or direct, got %q", c.visibility)
+	}
+	n, err := strconv.Atoi(env("UPDATES_MAX_CHARS", "2400"))
+	if err != nil || n < 200 || n > 100000 {
+		return c, fmt.Errorf("UPDATES_MAX_CHARS must be a number from 200 to 100000 (the instance's post limit)")
+	}
+	c.maxChars = n
+	if withAuth {
+		if c.auth, err = auth.FromEnv("UPDATES", os.Getenv, c.dataDir); err != nil {
+			return c, err
+		}
+		c.baseURL = c.auth.BaseURL
 	}
 	return c, nil
 }
@@ -91,26 +130,84 @@ func healthcheck() int {
 	return 0
 }
 
+// parseTemplates loads the pages with the helpers they use.
+func parseTemplates() (*template.Template, error) {
+	return template.New("").Funcs(funcs).ParseFS(templateFS, "templates/*.html")
+}
+
+func draftTokens(dataDir string) *auth.Tokens {
+	return &auth.Tokens{Path: filepath.Join(dataDir, "draft-tokens.json"), Prefix: "updates"}
+}
+
+func newServer(cfg config, st *store, tmpl *template.Template) (*server, error) {
+	s := &server{cfg: cfg, tmpl: tmpl, st: st, tokens: draftTokens(cfg.dataDir), now: time.Now,
+		masto: &mastodon{instance: cfg.instance, token: cfg.token, visibility: cfg.visibility,
+			client: &http.Client{Timeout: 15 * time.Second}}}
+	ac := cfg.auth
+	ac.Title, ac.Family, ac.Version = "updates", cfg.family, version
+	ac.Lang = s.language
+	ac.OnError = func(w http.ResponseWriter, r *http.Request, status int, key string) {
+		p := s.newPage(w, r)
+		p.Status, p.ErrKey, p.Public = status, key, false
+		s.render(w, status, "error.html", p)
+	}
+	ac.OnEvent = func(_ *http.Request, e auth.Event) {
+		log.Printf("auth %s %s:%s level=%v %s", e.Kind, e.Source, e.Account, e.Level, e.Detail)
+	}
+	var err error
+	if s.auth, err = auth.New(ac); err != nil {
+		return nil, err
+	}
+	return s, nil
+}
+
+const usage = `updates: the bolha's release log.
+
+  updates                       serve (settings: UPDATES_* variables, see .env.example)
+  updates -healthcheck          probe the local server (container healthcheck)
+  updates token add <name> [--days N] | token list | token revoke <id>
+                                draft tokens for agents (printed once)
+  updates import-mastodon [-dry-run] [-accounts updates,atualizacoes]
+                                import the "Updates" posts already on Mastodon
+`
+
 func main() {
+	if len(os.Args) > 1 && !strings.HasPrefix(os.Args[1], "-") {
+		if err := runCommand(os.Args[1:], os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	health := flag.Bool("healthcheck", false, "probe the local server and exit (for the container healthcheck)")
+	flag.Usage = func() { fmt.Fprint(os.Stderr, usage) }
 	flag.Parse()
 	if *health {
 		os.Exit(healthcheck())
 	}
-	cfg, err := loadConfig()
+	cfg, err := loadConfig(true)
 	if err != nil {
 		log.Fatal(err)
 	}
-	tmpl, err := template.ParseFS(templateFS, "templates/*.html")
+	st, err := openStore(filepath.Join(cfg.dataDir, "updates.db"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer st.Close()
+	tmpl, err := parseTemplates()
+	if err != nil {
+		log.Fatal(err)
+	}
+	s, err := newServer(cfg, st, tmpl)
 	if err != nil {
 		log.Fatal(err)
 	}
 	srv := &http.Server{
 		Addr:              cfg.listen,
-		Handler:           newServer(cfg, tmpl).routes(),
+		Handler:           s.routes(),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
-		WriteTimeout:      30 * time.Second, // keep every handler's own budget below this
+		WriteTimeout:      30 * time.Second, // the Mastodon post has 20 s of it
 		IdleTimeout:       60 * time.Second,
 		MaxHeaderBytes:    16 << 10,
 	}
@@ -124,8 +221,40 @@ func main() {
 			log.Printf("shutdown: %v", err)
 		}
 	}()
-	log.Printf("updates %s listening on %s", version, cfg.listen)
+	log.Printf("updates %s listening on %s (posting %s)", version, cfg.listen, map[bool]string{true: "on", false: "off"}[s.masto.enabled()])
 	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		log.Fatal(err)
 	}
+}
+
+func runCommand(args []string, out io.Writer) error {
+	cfg, err := loadConfig(false)
+	if err != nil {
+		return err
+	}
+	switch args[0] {
+	case "token":
+		if err := os.MkdirAll(cfg.dataDir, 0o700); err != nil {
+			return err
+		}
+		return auth.RunTokenCLI(draftTokens(cfg.dataDir), args[1:], out)
+	case "import-mastodon":
+		fs := flag.NewFlagSet("import-mastodon", flag.ContinueOnError)
+		dry := fs.Bool("dry-run", false, "only report what would be imported")
+		accts := fs.String("accounts", "updates,atualizacoes", "accounts to read, comma-separated")
+		dbPath := fs.String("db", filepath.Join(cfg.dataDir, "updates.db"), "the database file")
+		if err := fs.Parse(args[1:]); err != nil {
+			return err
+		}
+		st, err := openStore(*dbPath)
+		if err != nil {
+			return err
+		}
+		defer st.Close()
+		m := &mastodon{instance: cfg.instance, client: &http.Client{Timeout: 30 * time.Second}} // no token: reading only
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+		defer cancel()
+		return importMastodon(ctx, st, m, strings.Split(*accts, ","), *dry, out)
+	}
+	return fmt.Errorf("unknown command %q\n\n%s", args[0], usage)
 }

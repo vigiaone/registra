@@ -1,0 +1,90 @@
+{{template "head" .}}
+{{with .Data}}
+<section class="hero">
+  <p class="kicker">{{$.T.kicker}}</p>
+  {{if .New}}<h1>{{$.T.new_round}}</h1>
+  {{else}}<h1>{{$.T.round}} <em>{{.Round.ID}}</em></h1>
+  <p class="lede">{{index $.T (printf "status_%s" .Round.Status)}} · {{$.T.sent_by}} {{.Round.CreatedBy}} · {{date .Round.CreatedAt $.Lang}} {{clock .Round.CreatedAt}}</p>{{end}}
+</section>
+
+{{if .Message}}<p class="notice {{if or (eq .Message "saved") (eq .Message "created")}}ok-box{{else}}warn-box{{end}}">{{index $.T (printf "msg_%s" .Message)}}</p>{{end}}
+{{if .Round.LastError}}<p class="notice warn-box">{{$.T.last_error}}: {{.Round.LastError}}</p>{{end}}
+{{if .Errors}}<div class="notice warn-box"><p>{{$.T.fix_these}}</p><ul>
+  {{range .Errors}}<li>{{if .Item}}{{$.T.item}} {{.Item}}, {{end}}{{index $.T (printf "field_%s" .Field)}}: {{index $.T (printf "err_%s" .Code)}}</li>{{end}}
+</ul></div>{{end}}
+
+{{if not .New}}
+<div class="draft-grid">
+  <article class="card round">
+    <div class="round-h"><span>{{len .Round.Items}} {{$.T.items}}</span></div>
+    {{range .Round.Items}}{{template "item" (dict "It" . "T" $.T "Lang" $.Lang "Link" false)}}{{end}}
+  </article>
+  <div class="preview-col">
+    <div class="card">
+      <div class="round-h"><span>{{$.T.preview}}</span><span class="mono{{if .TooLong}} warn-text{{end}}">{{.Chars}} / {{.Max}}</span></div>
+      <pre class="preview">{{.Preview}}</pre>
+    </div>
+    {{if and $.Editor (or (eq .Round.Status "draft") (eq .Round.Status "publishing"))}}
+    <div class="actions">
+      {{if .Posting}}
+      <form method="post" action="/drafts/{{.Round.ID}}/publish">{{$.CSRF}}
+        <input type="hidden" name="hash" value="{{.Hash}}"><input type="hidden" name="mode" value="mastodon">
+        <button type="submit"{{if .TooLong}} disabled{{end}}>{{if eq .Round.Status "publishing"}}{{$.T.retry_post}}{{else}}{{$.T.publish_both}}{{end}}</button>
+      </form>
+      {{else}}<p class="small">{{$.T.posting_off}}</p>{{end}}
+      {{if eq .Round.Status "draft"}}
+      <form method="post" action="/drafts/{{.Round.ID}}/publish">{{$.CSRF}}
+        <input type="hidden" name="hash" value="{{.Hash}}"><input type="hidden" name="mode" value="site">
+        <button class="secondary" type="submit">{{$.T.publish_site}}</button>
+      </form>
+      <form method="post" action="/drafts/{{.Round.ID}}/discard">{{$.CSRF}}
+        <button class="secondary danger-text" type="submit">{{$.T.discard}}</button>
+      </form>
+      {{end}}
+    </div>
+    {{end}}
+  </div>
+</div>
+{{end}}
+
+{{if and $.Editor (or .New (eq .Round.Status "draft"))}}
+<div class="cat"><h2>{{if .New}}{{$.T.items}}{{else}}{{$.T.edit}}{{end}}</h2><div class="rule"></div></div>
+<form class="card edit" method="post" action="{{if .New}}/drafts{{else}}/drafts/{{.Round.ID}}{{end}}">{{$.CSRF}}
+  <input type="hidden" name="rows" value="{{len .Rows}}">
+  <div class="field-row">
+    <label for="note">{{$.T.field_note}} (pt)</label><input id="note" name="note" value="{{.Round.Note}}" maxlength="500">
+    <label for="note_en">{{$.T.field_note}} (en)</label><input id="note_en" name="note_en" value="{{.Round.NoteEN}}" maxlength="500">
+  </div>
+  {{range $i, $it := .Rows}}
+  <fieldset class="row">
+    <legend>{{$.T.item}} {{add $i 1}}</legend>
+    <label for="name_{{$i}}">{{$.T.field_name}}</label><input id="name_{{$i}}" name="name_{{$i}}" value="{{$it.Name}}" maxlength="60">
+    <label for="component_{{$i}}">{{$.T.field_component}}</label><input id="component_{{$i}}" name="component_{{$i}}" value="{{$it.Component}}" maxlength="60">
+    <label for="app_{{$i}}">{{$.T.field_app}}</label><input id="app_{{$i}}" name="app_{{$i}}" value="{{$it.App}}" maxlength="48">
+    <label for="family_{{$i}}">{{$.T.field_family}}</label>
+    <select id="family_{{$i}}" name="family_{{$i}}">
+      {{range $f := families_list}}<option value="{{$f}}"{{if eq $f $it.Family}} selected{{end}}>{{index $.T (printf "fam_%s" $f)}}</option>{{end}}
+    </select>
+    <label for="from_{{$i}}">{{$.T.field_from}}</label><input id="from_{{$i}}" name="from_{{$i}}" value="{{$it.From}}" maxlength="40">
+    <label for="to_{{$i}}">{{$.T.field_to}}</label><input id="to_{{$i}}" name="to_{{$i}}" value="{{$it.To}}" maxlength="40">
+    <label for="level_{{$i}}">{{$.T.field_level}}</label>
+    <select id="level_{{$i}}" name="level_{{$i}}">
+      <option value="">{{$.T.level_auto}}</option>
+      {{range $l := levels_list}}<option value="{{$l}}"{{if eq $l $it.Level}} selected{{end}}>{{index $.T (printf "level_%s" $l)}}</option>{{end}}
+    </select>
+    <label for="url_{{$i}}">{{$.T.field_url}}</label><input id="url_{{$i}}" name="url_{{$i}}" value="{{$it.URL}}" maxlength="100" placeholder="spdf.bolha.in">
+    <label for="upstream_{{$i}}">{{$.T.field_upstream}}</label><input id="upstream_{{$i}}" name="upstream_{{$i}}" value="{{$it.Upstream}}" maxlength="300" placeholder="https://">
+    <label for="note_{{$i}}">{{$.T.field_note}} (pt)</label><input id="note_{{$i}}" name="note_{{$i}}" value="{{$it.Note}}" maxlength="280">
+    <label for="note_en_{{$i}}">{{$.T.field_note}} (en)</label><input id="note_en_{{$i}}" name="note_en_{{$i}}" value="{{$it.NoteEN}}" maxlength="280">
+    <span class="checks">
+      <label><input type="checkbox" name="security_{{$i}}"{{if $it.Security}} checked{{end}}> {{$.T.security}}</label>
+      <label><input type="checkbox" name="remove_{{$i}}"> {{$.T.remove}}</label>
+    </span>
+  </fieldset>
+  {{end}}
+  <p class="small edit-help">{{$.T.edit_help}}</p>
+  <p class="edit-actions"><button type="submit">{{if .New}}{{$.T.create_draft}}{{else}}{{$.T.save}}{{end}}</button></p>
+</form>
+{{end}}
+{{end}}
+{{template "foot" .}}

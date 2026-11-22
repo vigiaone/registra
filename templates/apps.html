@@ -1,0 +1,20 @@
+{{template "head" .}}
+<section class="hero">
+  <p class="kicker">{{.T.kicker}}</p>
+  <h1>{{.T.apps_a}} <em>{{.T.apps_b}}</em></h1>
+  <p class="lede">{{.T.apps_lede}}</p>
+</section>
+<div class="card">
+  <table>
+    <thead><tr><th>{{.T.col_app}}</th><th>{{.T.col_version}}</th><th>{{.T.col_when}}</th><th>{{.T.col_count}}</th></tr></thead>
+    <tbody>
+    {{range .Data}}<tr>
+      <td><a href="/apps/{{.App}}">{{.Name}}</a></td>
+      <td class="mono">{{.To}}</td>
+      <td class="mono">{{date .When $.Lang}}</td>
+      <td class="mono">{{.Count}}</td>
+    </tr>{{else}}<tr><td colspan="4" class="small">{{.T.empty}}</td></tr>{{end}}
+    </tbody>
+  </table>
+</div>
+{{template "foot" .}}

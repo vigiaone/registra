@@ -1,0 +1,16 @@
+{{template "head" .}}
+{{with .Data}}
+<section class="hero">
+  <p class="kicker">{{$.T.kicker}}</p>
+  <h1>{{$.T.history_of}} <em>{{.Name}}</em></h1>
+  <p class="lede">{{len .History}} {{$.T.versions_listed}}</p>
+</section>
+<div class="card">
+  {{range .History}}<div class="hist-row">
+    <a class="mono" href="/r/{{.Round.ID}}">{{date .Round.PublishedAt $.Lang}}</a>
+    {{template "item" (dict "It" .Item "T" $.T "Lang" $.Lang "Link" false)}}
+  </div>{{end}}
+</div>
+{{template "legend" $}}
+{{end}}
+{{template "foot" .}}

@@ -1,0 +1,117 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+)
+
+// mastodon talks to the instance that hosts the official account: it posts a published
+// round (with the account's token) and reads public timelines for the import (no token).
+type mastodon struct {
+	instance   string // https://bolha.us
+	token      string // the account's token; empty turns posting off
+	visibility string // public by default
+	client     *http.Client
+}
+
+// enabled: posting is on only with a token (phase 1 runs without one).
+func (m *mastodon) enabled() bool { return m != nil && m.token != "" && m.instance != "" }
+
+type status struct {
+	ID        string    `json:"id"`
+	URL       string    `json:"url"`
+	CreatedAt time.Time `json:"created_at"`
+	Content   string    `json:"content"`
+}
+
+// post publishes text. key is the round's id: Mastodon keeps an idempotency key for an hour,
+// so retrying an interrupted post returns the first one instead of posting twice.
+func (m *mastodon) post(ctx context.Context, text, key string) (status, error) {
+	var st status
+	if !m.enabled() {
+		return st, errors.New("posting is off (no token)")
+	}
+	form := url.Values{
+		"status":       {text},
+		"visibility":   {m.visibility},
+		"content_type": {"text/markdown"},
+		"language":     {"pt"},
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, m.instance+"/api/v1/statuses", strings.NewReader(form.Encode()))
+	if err != nil {
+		return st, err
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Authorization", "Bearer "+m.token)
+	req.Header.Set("Idempotency-Key", "updates-"+key)
+	res, err := m.client.Do(req) // #nosec G704 -- the instance comes from the app's own config
+	if err != nil {
+		return st, err
+	}
+	defer res.Body.Close()
+	body, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
+	if res.StatusCode != http.StatusOK {
+		return st, fmt.Errorf("mastodon answered %d", res.StatusCode)
+	}
+	if err := json.Unmarshal(body, &st); err != nil || st.ID == "" {
+		return st, errors.New("mastodon answered something unusable")
+	}
+	return st, nil
+}
+
+// timeline reads every public post of an account, newest first, without replies and boosts.
+func (m *mastodon) timeline(ctx context.Context, acct string) ([]status, error) {
+	var acc struct {
+		ID string `json:"id"`
+	}
+	if err := m.getJSON(ctx, "/api/v1/accounts/lookup?acct="+url.QueryEscape(acct), &acc); err != nil {
+		return nil, fmt.Errorf("lookup %s: %w", acct, err)
+	}
+	var out []status
+	seen := map[string]bool{}
+	maxID := ""
+	for page := 0; page < 100; page++ { // 4000 posts at most: a guard against a loop
+		q := "/api/v1/accounts/" + url.PathEscape(acc.ID) + "/statuses?limit=40&exclude_replies=true&exclude_reblogs=true"
+		if maxID != "" {
+			q += "&max_id=" + url.QueryEscape(maxID)
+		}
+		var batch []status
+		if err := m.getJSON(ctx, q, &batch); err != nil {
+			return nil, err
+		}
+		if len(batch) == 0 {
+			break
+		}
+		for _, s := range batch {
+			if !seen[s.ID] {
+				seen[s.ID] = true
+				out = append(out, s)
+			}
+		}
+		maxID = batch[len(batch)-1].ID
+	}
+	return out, nil
+}
+
+func (m *mastodon) getJSON(ctx context.Context, path string, v any) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, m.instance+path, nil)
+	if err != nil {
+		return err
+	}
+	res, err := m.client.Do(req) // #nosec G704 -- the instance comes from the app's own config
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return fmt.Errorf("%s answered %d", m.instance, res.StatusCode)
+	}
+	return json.NewDecoder(io.LimitReader(res.Body, 8<<20)).Decode(v)
+}

@@ -1,0 +1,15 @@
+{{template "head" .}}
+{{with .Data}}
+<section class="hero">
+  <p class="kicker">{{$.T.kicker}}</p>
+  <h1>{{$.T.round}} <em>{{.ID}}</em></h1>
+  <p class="lede">{{date .PublishedAt $.Lang}} · {{clock .PublishedAt}} · {{len .Items}} {{$.T.items}}</p>
+  {{if .MastodonURL}}<p><a class="btn secondary" href="{{.MastodonURL}}">{{$.T.mastodon_post}} ↗</a></p>{{end}}
+</section>
+<article class="card round">
+  {{with pick .Note .NoteEN $.Lang}}<p class="round-note">{{.}}</p>{{end}}
+  {{range .Items}}{{template "item" (dict "It" . "T" $.T "Lang" $.Lang "Link" true)}}{{end}}
+</article>
+{{template "legend" $}}
+{{end}}
+{{template "foot" .}}

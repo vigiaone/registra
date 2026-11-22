@@ -1,52 +1,251 @@
 package main
 
 import (
-	"html/template"
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"path/filepath"
+	"regexp"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"gitlab.gutocarvalho.net/open/bolha/updates/internal/relnotes"
+	"gitlab.gutocarvalho.net/open/gcn/goweb/auth"
 )
 
-// testServer runs the real routes, with the real templates, on a local listener.
-func testServer(t *testing.T) *httptest.Server {
-	t.Helper()
-	tmpl, err := template.ParseFS(templateFS, "templates/*.html")
-	if err != nil {
-		t.Fatal(err)
-	}
-	ts := httptest.NewServer(newServer(config{listen: ":0", lang: "en", family: "bolha"}, tmpl).routes())
-	t.Cleanup(ts.Close)
-	return ts
+// fakeMastodon is bolha.us for the tests: OAuth for the sign-in, the statuses endpoint for
+// posting (it records every post) and public timelines for the import.
+type fakeMastodon struct {
+	mu       sync.Mutex
+	role     string
+	posts    []url.Values
+	keys     []string
+	fail     bool
+	timeline []status
+	srv      *httptest.Server
 }
 
-func get(t *testing.T, url string, header ...string) (*http.Response, string) {
-	t.Helper()
-	req, err := http.NewRequest("GET", url, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for i := 0; i+1 < len(header); i += 2 {
-		req.Header.Set(header[i], header[i+1])
-	}
-	res, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer res.Body.Close()
-	body, _ := io.ReadAll(res.Body)
-	return res, string(body)
+func newFakeMastodon(t *testing.T) *fakeMastodon {
+	f := &fakeMastodon{role: "Magos"}
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /oauth/token", func(w http.ResponseWriter, r *http.Request) {
+		r.ParseForm()
+		if r.Form.Get("code") != "good" || r.Form.Get("code_verifier") == "" {
+			http.Error(w, "no", http.StatusBadRequest)
+			return
+		}
+		json.NewEncoder(w).Encode(map[string]string{"access_token": "user-token"})
+	})
+	mux.HandleFunc("GET /api/v1/accounts/verify_credentials", func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		json.NewEncoder(w).Encode(map[string]any{"acct": "ana", "role": map[string]string{"name": f.role}})
+	})
+	mux.HandleFunc("POST /oauth/revoke", func(http.ResponseWriter, *http.Request) {})
+	mux.HandleFunc("POST /api/v1/statuses", func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		if r.Header.Get("Authorization") != "Bearer official-token" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		if f.fail {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		r.ParseForm()
+		key := r.Header.Get("Idempotency-Key")
+		for i, k := range f.keys { // like Mastodon: the same key returns the same post
+			if k == key {
+				json.NewEncoder(w).Encode(map[string]string{"id": fmt.Sprint(100 + i), "url": fmt.Sprintf("https://bolha.test/@atualizacoes/%d", 100+i)})
+				return
+			}
+		}
+		f.posts, f.keys = append(f.posts, r.Form), append(f.keys, key)
+		n := 100 + len(f.posts) - 1
+		json.NewEncoder(w).Encode(map[string]string{"id": fmt.Sprint(n), "url": fmt.Sprintf("https://bolha.test/@atualizacoes/%d", n)})
+	})
+	mux.HandleFunc("GET /api/v1/accounts/lookup", func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(map[string]string{"id": "acct-" + r.URL.Query().Get("acct")})
+	})
+	mux.HandleFunc("GET /api/v1/accounts/{id}/statuses", func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		if r.PathValue("id") != "acct-updates" || r.URL.Query().Get("max_id") != "" {
+			w.Write([]byte("[]"))
+			return
+		}
+		json.NewEncoder(w).Encode(f.timeline)
+	})
+	f.srv = httptest.NewServer(mux)
+	t.Cleanup(f.srv.Close)
+	return f
 }
 
-// Every response carries the security headers, errors and assets included.
+func (f *fakeMastodon) postCount() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.posts)
+}
+
+type fixture struct {
+	t      *testing.T
+	s      *server
+	h      http.Handler
+	masto  *fakeMastodon
+	tokens *auth.Tokens
+}
+
+func newFixture(t *testing.T, posting bool) *fixture {
+	t.Helper()
+	fm := newFakeMastodon(t)
+	dir := t.TempDir()
+	st, err := openStore(filepath.Join(dir, "updates.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	cfg := config{listen: ":0", lang: "pt", family: "bolha", dataDir: dir, baseURL: "https://updates.test",
+		maxChars: 2400, instance: fm.srv.URL, visibility: "public",
+		auth: auth.Config{App: "updates", Secret: []byte(strings.Repeat("k", 32)), Providers: []auth.Provider{
+			&auth.Mastodon{ProviderInfo: auth.ProviderInfo{ID: "bolha", Label: "bolha.us",
+				Roles: auth.RoleMap{"fundador": auth.Admin, "magos": auth.Editor, "protetores": auth.Viewer}},
+				Instance: fm.srv.URL, ClientID: "id", ClientSecret: "secret"},
+		}}}
+	if posting {
+		cfg.token = "official-token"
+	}
+	tmpl, err := parseTemplates()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := newServer(cfg, st, tmpl)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.now = func() time.Time { return time.Date(2026, 11, 22, 15, 0, 0, 0, time.UTC) }
+	return &fixture{t: t, s: s, h: s.routes(), masto: fm, tokens: s.tokens}
+}
+
+func (f *fixture) do(method, path string, body io.Reader, header map[string]string, cookies ...*http.Cookie) *httptest.ResponseRecorder {
+	r := httptest.NewRequest(method, path, body)
+	for k, v := range header {
+		r.Header.Set(k, v)
+	}
+	for _, c := range cookies {
+		if c != nil {
+			r.AddCookie(c)
+		}
+	}
+	w := httptest.NewRecorder()
+	f.h.ServeHTTP(w, r)
+	return w
+}
+
+func (f *fixture) get(path string, cookies ...*http.Cookie) *httptest.ResponseRecorder {
+	return f.do("GET", path, nil, nil, cookies...)
+}
+
+// post sends a form from the same site (as a browser does), unless site says otherwise.
+func (f *fixture) post(path string, form url.Values, site string, cookies ...*http.Cookie) *httptest.ResponseRecorder {
+	return f.do("POST", path, strings.NewReader(form.Encode()),
+		map[string]string{"Content-Type": "application/x-www-form-urlencoded", "Sec-Fetch-Site": site}, cookies...)
+}
+
+func cookieNamed(w *httptest.ResponseRecorder, name string) *http.Cookie {
+	for _, c := range w.Result().Cookies() {
+		if c.Name == name {
+			return c
+		}
+	}
+	return nil
+}
+
+// login signs in at the fake bolha.us with a role and returns the session cookie.
+func (f *fixture) login(role string) *http.Cookie {
+	f.t.Helper()
+	f.masto.mu.Lock()
+	f.masto.role = role
+	f.masto.mu.Unlock()
+	w := f.get("/login?provider=bolha&next=/drafts")
+	loc, err := url.Parse(w.Header().Get("Location"))
+	if err != nil || loc.Query().Get("state") == "" {
+		f.t.Fatalf("login redirect %d %q", w.Code, w.Header().Get("Location"))
+	}
+	w = f.get("/auth/callback?code=good&state="+loc.Query().Get("state"), cookieNamed(w, "__Host-updates-state"))
+	c := cookieNamed(w, "__Host-updates")
+	if c == nil {
+		f.t.Fatalf("no session: %d %s", w.Code, w.Body.String())
+	}
+	return c
+}
+
+func (f *fixture) token() string {
+	f.t.Helper()
+	v, _, err := f.tokens.Create("claude", "test", 0)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return v
+}
+
+func (f *fixture) apiDraft(token string, body string) *httptest.ResponseRecorder {
+	h := map[string]string{"Content-Type": "application/json"}
+	if token != "" {
+		h["Authorization"] = "Bearer " + token
+	}
+	return f.do("POST", "/api/drafts", strings.NewReader(body), h)
+}
+
+func (f *fixture) draft(r Round) Round {
+	f.t.Helper()
+	if errs := validate(&r); len(errs) > 0 {
+		f.t.Fatalf("draft: %+v", errs)
+	}
+	r.Status, r.CreatedAt, r.CreatedBy = statusDraft, f.s.now(), "test"
+	if err := f.s.st.create(context.Background(), &r); err != nil {
+		f.t.Fatal(err)
+	}
+	return r
+}
+
+var reHash = regexp.MustCompile(`name="hash" value="([0-9a-f]{64})"`)
+var reCSRF = regexp.MustCompile(`name="csrf" value="([^"]+)"`)
+
+// draftForm opens a draft as the person would and returns the hash and CSRF token it shows.
+func (f *fixture) draftForm(id string, c *http.Cookie) (hash, csrf string, csrfCookie *http.Cookie) {
+	f.t.Helper()
+	w := f.get("/drafts/"+id, c)
+	if w.Code != 200 {
+		f.t.Fatalf("draft page %d", w.Code)
+	}
+	if m := reHash.FindStringSubmatch(w.Body.String()); m != nil {
+		hash = m[1]
+	}
+	if m := reCSRF.FindStringSubmatch(w.Body.String()); m != nil {
+		csrf = m[1]
+	}
+	for _, ck := range w.Result().Cookies() {
+		if strings.Contains(ck.Name, "csrf") {
+			csrfCookie = ck
+		}
+	}
+	return hash, csrf, csrfCookie
+}
+
+// ---------------------------------------------------------------- the template's rules
+
 func TestSecurityHeadersEverywhere(t *testing.T) {
-	ts := testServer(t)
-	for _, path := range []string{"/", "/release-notes", "/release-notes.json", "/healthz", "/assets/style.css", "/nope"} {
-		res, _ := get(t, ts.URL+path)
-		h := res.Header
+	f := newFixture(t, false)
+	for _, path := range []string{"/", "/apps", "/feed.xml", "/feed.json", "/release-notes", "/release-notes.json", "/healthz", "/assets/style.css", "/nope", "/drafts"} {
+		h := f.get(path).Header()
 		if h.Get("X-Content-Type-Options") != "nosniff" {
 			t.Errorf("%s: no nosniff", path)
 		}
@@ -58,28 +257,30 @@ func TestSecurityHeadersEverywhere(t *testing.T) {
 			t.Errorf("%s: no Referrer-Policy", path)
 		}
 	}
+	res := f.apiDraft("", "{}")
+	if res.Header().Get("X-Content-Type-Options") != "nosniff" {
+		t.Error("api: no nosniff")
+	}
 }
 
-// The Ubuntu fonts synced from open/gcn/ui are served by the app and allowed by the CSP.
 func TestFontsServed(t *testing.T) {
-	ts := testServer(t)
-	res, body := get(t, ts.URL+"/assets/fonts/ubuntu-latin-400-normal.woff2")
-	if res.StatusCode != 200 || len(body) == 0 {
-		t.Fatalf("font: %d, %d bytes", res.StatusCode, len(body))
+	f := newFixture(t, false)
+	w := f.get("/assets/fonts/ubuntu-latin-400-normal.woff2")
+	if w.Code != 200 || w.Body.Len() == 0 || w.Header().Get("Content-Type") != "font/woff2" {
+		t.Fatalf("font: %d %q", w.Code, w.Header().Get("Content-Type"))
 	}
-	if ct := res.Header.Get("Content-Type"); ct != "font/woff2" {
-		t.Errorf("font Content-Type %q", ct)
-	}
-	if csp := res.Header.Get("Content-Security-Policy"); !strings.Contains(csp, "font-src 'self'") {
-		t.Errorf("CSP without font-src 'self' blocks the fonts: %q", csp)
+	if !strings.Contains(w.Header().Get("Content-Security-Policy"), "font-src 'self'") {
+		t.Error("CSP without font-src 'self'")
 	}
 }
 
-// The strict CSP only works if no page has inline scripts, styles or event handlers.
 func TestPagesHaveNothingInline(t *testing.T) {
-	ts := testServer(t)
-	for _, path := range []string{"/", "/release-notes", "/nope"} {
-		_, body := get(t, ts.URL+path)
+	f := newFixture(t, true)
+	d := f.draft(today[1])
+	c := f.login("Magos")
+	f.s.st.publishSiteOnly(context.Background(), f.draft(today[2]).ID, "x", f.s.now())
+	for _, path := range []string{"/", "/apps", "/apps/memos", "/release-notes", "/nope", "/drafts", "/drafts/new", "/drafts/" + d.ID} {
+		body := f.get(path, c).Body.String()
 		for _, bad := range []string{"<script>", "<style", " style=", " onclick=", " onload="} {
 			if strings.Contains(body, bad) {
 				t.Errorf("%s has inline %q, which the CSP blocks", path, bad)
@@ -88,33 +289,16 @@ func TestPagesHaveNothingInline(t *testing.T) {
 	}
 }
 
-func TestPages(t *testing.T) {
-	ts := testServer(t)
-	if res, body := get(t, ts.URL+"/"); res.StatusCode != 200 || !strings.Contains(body, `href="/release-notes"`) {
-		t.Fatalf("/: %d", res.StatusCode)
-	}
-	if res, body := get(t, ts.URL+"/healthz"); res.StatusCode != 200 || strings.TrimSpace(body) != "ok" {
-		t.Fatalf("/healthz: %d %q", res.StatusCode, body)
-	}
-	if res, body := get(t, ts.URL+"/robots.txt"); res.StatusCode != 200 || !strings.Contains(body, "Disallow: /") {
-		t.Fatalf("/robots.txt: %d", res.StatusCode)
-	}
-	if res, body := get(t, ts.URL+"/no/such/page"); res.StatusCode != 404 || !strings.Contains(body, "Page not found") {
-		t.Fatalf("404 page: %d", res.StatusCode)
-	}
-}
-
 func TestReleaseNotes(t *testing.T) {
-	ts := testServer(t)
-	if res, body := get(t, ts.URL+"/release-notes"); res.StatusCode != 200 || !strings.Contains(body, `id="v`+releases[0].Version+`"`) {
-		t.Fatalf("/release-notes: %d", res.StatusCode)
+	f := newFixture(t, false)
+	if w := f.get("/release-notes"); w.Code != 200 || !strings.Contains(w.Body.String(), `id="v`+releases[0].Version+`"`) {
+		t.Fatalf("/release-notes: %d", w.Code)
 	}
-	if res, body := get(t, ts.URL+"/release-notes.json"); res.StatusCode != 200 || !strings.Contains(body, `"app": "updates"`) {
-		t.Fatalf("/release-notes.json: %d %s", res.StatusCode, body)
+	if w := f.get("/release-notes.json"); w.Code != 200 || !strings.Contains(w.Body.String(), `"app": "updates"`) {
+		t.Fatalf("/release-notes.json: %d", w.Code)
 	}
 }
 
-// Every VERSION needs its CHANGELOG.md entry: the release notes page is built from it.
 func TestChangelogHasVersion(t *testing.T) {
 	if err := relnotes.Check(changelog, versionFile); err != nil {
 		t.Fatal(err)
@@ -122,28 +306,17 @@ func TestChangelogHasVersion(t *testing.T) {
 }
 
 func TestLanguage(t *testing.T) {
-	ts := testServer(t)
-	if _, body := get(t, ts.URL+"/", "Accept-Language", "pt-BR,pt;q=0.9"); !strings.Contains(body, `lang="pt"`) || !strings.Contains(body, "Novidades") {
-		t.Fatal("Accept-Language pt-BR did not give Portuguese")
+	f := newFixture(t, false)
+	if body := f.do("GET", "/", nil, map[string]string{"Accept-Language": "en-US,en;q=0.9"}).Body.String(); !strings.Contains(body, `lang="en"`) || !strings.Contains(body, "What changed") {
+		t.Fatal("Accept-Language en did not give English")
 	}
-	if _, body := get(t, ts.URL+"/", "Accept-Language", "de"); !strings.Contains(body, `lang="en"`) {
+	if body := f.do("GET", "/", nil, map[string]string{"Accept-Language": "de"}).Body.String(); !strings.Contains(body, `lang="pt"`) {
 		t.Fatal("unknown language did not fall back to UPDATES_LANG")
 	}
-	res, body := get(t, ts.URL+"/?lang=pt", "Accept-Language", "en")
-	if !strings.Contains(body, `lang="pt"`) {
-		t.Fatal("?lang=pt ignored")
-	}
-	var cookie *http.Cookie
-	for _, c := range res.Cookies() {
-		if c.Name == langCookie {
-			cookie = c
-		}
-	}
-	if cookie == nil || cookie.Value != "pt" || !cookie.HttpOnly || !cookie.Secure {
-		t.Fatalf("language cookie: %+v", cookie)
-	}
-	if _, body := get(t, ts.URL+"/", "Cookie", langCookie+"=pt", "Accept-Language", "en"); !strings.Contains(body, `lang="pt"`) {
-		t.Fatal("cookie ignored")
+	w := f.do("GET", "/?lang=en", nil, map[string]string{"Accept-Language": "pt"})
+	c := cookieNamed(w, langCookie)
+	if !strings.Contains(w.Body.String(), `lang="en"`) || c == nil || c.Value != "en" || !c.HttpOnly || !c.Secure {
+		t.Fatalf("?lang=en: cookie %+v", c)
 	}
 }
 
@@ -158,9 +331,38 @@ func TestTextsInBothLanguages(t *testing.T) {
 			t.Errorf("%q missing in en", key)
 		}
 	}
+	// Keys the templates build from data (field_*, err_*, status_*, msg_*, level_*, fam_*, auth_*).
+	var keys []string
+	for _, f := range []string{"items", "note", "note_en", "app", "name", "component", "family", "from", "to", "level", "url", "upstream"} {
+		keys = append(keys, "field_"+f)
+	}
+	for _, c := range []string{"required", "too_long", "invalid", "cofre_url", "too_many", "empty"} {
+		keys = append(keys, "err_"+c)
+	}
+	for _, s := range []string{statusDraft, statusPublishing, statusPublished, statusDiscarded} {
+		keys = append(keys, "status_"+s)
+	}
+	for _, m := range []string{"saved", "created", "post_failed", "changed", "not_draft", "posting_off", "too_long"} {
+		keys = append(keys, "msg_"+m)
+	}
+	for l := range levels {
+		if l != "" {
+			keys = append(keys, "level_"+l)
+		}
+	}
+	for fam := range families {
+		keys = append(keys, "fam_"+fam)
+	}
+	for _, k := range []string{auth.ErrExpired, auth.ErrDenied, auth.ErrUpstream, auth.ErrRole, auth.ErrForm, auth.ErrInternal} {
+		keys = append(keys, "auth_"+k)
+	}
+	for _, k := range keys {
+		if translations["pt"][k] == "" || translations["en"][k] == "" {
+			t.Errorf("%q missing", k)
+		}
+	}
 }
 
-// A panic costs one request a 500 and never shows its text.
 func TestPanicIsContained(t *testing.T) {
 	h := recoverPanics(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { panic("secret detail") }))
 	rec := httptest.NewRecorder()
@@ -170,17 +372,13 @@ func TestPanicIsContained(t *testing.T) {
 	}
 }
 
-// The container healthcheck must follow UPDATES_LISTEN, whatever form it takes.
 func TestHealthURL(t *testing.T) {
 	for listen, want := range map[string]string{
-		":8080":          "http://127.0.0.1:8080/healthz",
-		"0.0.0.0:9000":   "http://127.0.0.1:9000/healthz",
-		"[::]:9000":      "http://127.0.0.1:9000/healthz",
-		"127.0.0.1:7000": "http://127.0.0.1:7000/healthz",
-		"[::1]:7000":     "http://[::1]:7000/healthz",
+		":8080": "http://127.0.0.1:8080/healthz", "0.0.0.0:9000": "http://127.0.0.1:9000/healthz",
+		"[::]:9000": "http://127.0.0.1:9000/healthz", "127.0.0.1:7000": "http://127.0.0.1:7000/healthz",
+		"[::1]:7000": "http://[::1]:7000/healthz",
 	} {
-		got, err := healthURL(listen)
-		if err != nil || got != want {
+		if got, err := healthURL(listen); err != nil || got != want {
 			t.Errorf("healthURL(%q) = %q, %v; want %q", listen, got, err, want)
 		}
 	}
@@ -190,46 +388,366 @@ func TestHealthURL(t *testing.T) {
 }
 
 func TestConfig(t *testing.T) {
-	t.Setenv("UPDATES_LISTEN", "")
-	t.Setenv("UPDATES_LANG", "")
-	if c, err := loadConfig(); err != nil || c.listen != ":8080" || c.lang != "en" {
+	for _, k := range []string{"LISTEN", "LANG", "FAMILY", "MASTODON_INSTANCE", "MASTODON_TOKEN", "POST_VISIBILITY", "MAX_CHARS"} {
+		t.Setenv("UPDATES_"+k, "")
+	}
+	c, err := loadConfig(false)
+	if err != nil || c.listen != ":8080" || c.lang != "pt" || c.family != "bolha" || c.maxChars != 2400 || c.visibility != "public" || c.token != "" {
 		t.Fatalf("defaults: %+v %v", c, err)
 	}
-	t.Setenv("UPDATES_LISTEN", "8080")
-	if _, err := loadConfig(); err == nil {
-		t.Fatal("bad UPDATES_LISTEN accepted")
+	for k, v := range map[string]string{"UPDATES_FAMILY": "rabi", "UPDATES_LISTEN": "8080", "UPDATES_LANG": "de",
+		"UPDATES_MASTODON_INSTANCE": "http://bolha.us", "UPDATES_POST_VISIBILITY": "everyone", "UPDATES_MAX_CHARS": "10"} {
+		t.Run(k, func(t *testing.T) {
+			t.Setenv(k, v)
+			if _, err := loadConfig(false); err == nil {
+				t.Fatalf("%s=%s accepted", k, v)
+			}
+		})
 	}
-	t.Setenv("UPDATES_LISTEN", ":8080")
-	t.Setenv("UPDATES_LANG", "fr")
-	if _, err := loadConfig(); err == nil {
-		t.Fatal("bad UPDATES_LANG accepted")
+	t.Setenv("UPDATES_BASE_URL", "")
+	if _, err := loadConfig(true); err == nil {
+		t.Fatal("the server started without UPDATES_BASE_URL")
 	}
 }
 
-// TestFamily: the look follows UPDATES_FAMILY (VISUAL.md): the accent and the "part of" link.
-func TestFamily(t *testing.T) {
-	tmpl, err := template.ParseFS(templateFS, "templates/*.html")
-	if err != nil {
+// ---------------------------------------------------------------- public pages
+
+// A draft, an interrupted post or a discarded round never shows on a public page or feed.
+func TestOnlyPublishedRoundsArePublic(t *testing.T) {
+	f := newFixture(t, true)
+	ctx := context.Background()
+	pub := f.draft(Round{Items: []Item{{App: "visible-app", Name: "Visible", Family: "bolha", From: "1.0.0", To: "1.0.1"}}})
+	if err := f.s.st.publishSiteOnly(ctx, pub.ID, "x", f.s.now()); err != nil {
 		t.Fatal(err)
 	}
-	for fam, link := range map[string]string{"bolha": "https://bolha.io", "gcn": "https://gutocarvalho.net"} {
-		ts := httptest.NewServer(newServer(config{listen: ":0", lang: "en", family: fam}, tmpl).routes())
-		_, body := get(t, ts.URL+"/")
-		ts.Close()
-		for _, want := range []string{`data-family="` + fam + `"`, `href="` + link + `"`, `class="bubble"`, `class="kicker"`, "<em>"} {
-			if !strings.Contains(body, want) {
-				t.Errorf("%s: page lacks %q", fam, want)
-			}
+	draft := f.draft(Round{Items: []Item{{App: "secret-draft", Name: "SecretDraft", Family: "bolha", From: "1.0.0", To: "1.0.1"}}})
+	gone := f.draft(Round{Items: []Item{{App: "secret-gone", Name: "SecretGone", Family: "gcn", From: "1.0.0", To: "1.0.1"}}})
+	f.s.st.discard(ctx, gone.ID)
+	stuck := f.draft(Round{Items: []Item{{App: "secret-stuck", Name: "SecretStuck", Family: "gcn", From: "1.0.0", To: "1.0.1"}}})
+	f.s.st.startPosting(ctx, stuck.ID)
+
+	for _, path := range []string{"/", "/?f=bolha", "/?f=gcn", "/apps", "/feed.xml", "/feed.json", "/r/" + pub.ID} {
+		w := f.get(path)
+		if w.Code != 200 {
+			t.Fatalf("%s: %d", path, w.Code)
+		}
+		if strings.Contains(w.Body.String(), "Secret") {
+			t.Errorf("%s shows an unpublished round", path)
+		}
+		if !strings.Contains(w.Body.String(), "Visible") && path != "/?f=gcn" {
+			t.Errorf("%s misses the published round", path)
 		}
 	}
-	for _, v := range []string{"bolha", "gcn"} {
-		t.Setenv("UPDATES_FAMILY", v)
-		if _, err := loadConfig(); err != nil {
-			t.Errorf("UPDATES_FAMILY=%s: %v", v, err)
+	for _, id := range []string{draft.ID, gone.ID, stuck.ID} {
+		if w := f.get("/r/" + id); w.Code != 404 {
+			t.Errorf("/r/%s: %d", id, w.Code)
 		}
 	}
-	t.Setenv("UPDATES_FAMILY", "blue")
-	if _, err := loadConfig(); err == nil {
-		t.Error("UPDATES_FAMILY=blue should fail")
+	for _, app := range []string{"secret-draft", "secret-gone", "secret-stuck"} {
+		if w := f.get("/apps/" + app); w.Code != 404 {
+			t.Errorf("/apps/%s: %d", app, w.Code)
+		}
+	}
+	// The drafts pages need sign-in.
+	if w := f.get("/drafts/" + draft.ID); w.Code != 302 || !strings.HasPrefix(w.Header().Get("Location"), "/login") {
+		t.Errorf("/drafts/%s without sign-in: %d", draft.ID, w.Code)
+	}
+	// Anonymous public pages may be cached; signed-in pages never.
+	if cc := f.get("/").Header().Get("Cache-Control"); cc != "public, max-age=60" {
+		t.Errorf("public page Cache-Control %q", cc)
+	}
+	c := f.login("Protetores")
+	if cc := f.get("/drafts", c).Header().Get("Cache-Control"); cc != "no-store" {
+		t.Errorf("drafts Cache-Control %q", cc)
+	}
+	if cc := f.get("/", c).Header().Get("Cache-Control"); cc != "no-store" {
+		t.Errorf("signed-in home Cache-Control %q", cc)
+	}
+}
+
+func TestFiltersAndAppHistory(t *testing.T) {
+	f := newFixture(t, false)
+	ctx := context.Background()
+	for _, r := range today {
+		d := f.draft(r)
+		f.s.st.publishSiteOnly(ctx, d.ID, "x", f.s.now())
+	}
+	if body := f.get("/?f=sec").Body.String(); !strings.Contains(body, "Cofre GCN") || strings.Contains(body, "BookWyrm") {
+		t.Error("security filter")
+	}
+	if body := f.get("/?f=gcn").Body.String(); !strings.Contains(body, "Memos") || strings.Contains(body, "Stirling") {
+		t.Error("gcn filter")
+	}
+	body := f.get("/apps/psono-server").Body.String()
+	if strings.Count(body, "7.5.12") != 2 {
+		t.Errorf("app history: %d", strings.Count(body, "7.5.12"))
+	}
+	if w := f.get("/apps/Bad%20App"); w.Code != 404 {
+		t.Errorf("bad app slug: %d", w.Code)
+	}
+	var feed struct {
+		Items []struct {
+			Title   string `json:"title"`
+			Updates []Item `json:"_updates"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(f.get("/feed.json").Body.Bytes(), &feed); err != nil || len(feed.Items) != 3 {
+		t.Fatalf("feed.json: %v %d", err, len(feed.Items))
+	}
+	if w := f.get("/feed.xml"); !strings.Contains(w.Body.String(), "<feed xmlns=\"http://www.w3.org/2005/Atom\">") {
+		t.Error("atom")
+	}
+}
+
+// ---------------------------------------------------------------- the API
+
+func TestAPIDrafts(t *testing.T) {
+	f := newFixture(t, true)
+	good := `{"items":[{"app":"memos","name":"Memos","family":"gcn","from":"26.11.1","to":"26.11.2","url":"memos.gutocarvalho.net"}]}`
+
+	if w := f.apiDraft("", good); w.Code != 401 {
+		t.Errorf("no token: %d", w.Code)
+	}
+	// A browser session without the header never reaches the handler (no CSRF on this route).
+	c := f.login("Fundador")
+	w := f.do("POST", "/api/drafts", strings.NewReader(good), map[string]string{"Content-Type": "application/json", "Sec-Fetch-Site": "cross-site"}, c)
+	if w.Code != 401 {
+		t.Errorf("session without token: %d", w.Code)
+	}
+	if w := f.apiDraft("updates_0000000000000000_bad", good); w.Code != 401 {
+		t.Errorf("bad token: %d", w.Code)
+	}
+	tok := f.token()
+	w = f.apiDraft(tok, good)
+	if w.Code != 201 {
+		t.Fatalf("good draft: %d %s", w.Code, w.Body.String())
+	}
+	var out struct {
+		ID, Status, URL, Preview string
+		Chars                    int
+	}
+	json.Unmarshal(w.Body.Bytes(), &out)
+	if out.ID != "2026-11-22-01" || out.Status != "draft" || !strings.HasSuffix(out.Preview, "https://updates.test/r/2026-11-22-01") {
+		t.Fatalf("answer: %+v", out)
+	}
+	rd, _ := f.s.st.get(context.Background(), out.ID)
+	if rd.CreatedBy != "token:claude" || rd.Items[0].Level != "patch" {
+		t.Errorf("stored: %+v", rd)
+	}
+	for name, body := range map[string]string{
+		"unknown field": `{"items":[],"publish":true}`,
+		"not json":      `items`,
+		"invalid":       `{"items":[{"app":"x","name":"@guto","family":"gcn","from":"1","to":"2"}]}`,
+		"cofre url":     `{"items":[{"app":"psono","name":"Cofre GCN","family":"gcn","from":"1","to":"2","url":"cofre.carvalho.life"}]}`,
+	} {
+		if w := f.apiDraft(tok, body); w.Code != 400 && w.Code != 422 {
+			t.Errorf("%s: %d", name, w.Code)
+		}
+	}
+	big := `{"items":[` + strings.Repeat(`{"app":"x","name":"`+strings.Repeat("a", 50)+`","family":"gcn","from":"1","to":"2","url":"`+strings.Repeat("a", 60)+`.bolha.io"},`, 39) +
+		`{"app":"x","name":"a","family":"gcn","from":"1","to":"2"}]}`
+	if w := f.apiDraft(tok, big); w.Code != 422 || !strings.Contains(w.Body.String(), "too_long") {
+		t.Errorf("post over the limit: %d %s", w.Code, w.Body.String())
+	}
+	// A token opens no page and publishes nothing.
+	h := map[string]string{"Authorization": "Bearer " + tok, "Content-Type": "application/x-www-form-urlencoded", "Sec-Fetch-Site": "same-origin"}
+	if w := f.do("POST", "/drafts/"+out.ID+"/publish", strings.NewReader("mode=site"), h); w.Code != 403 {
+		t.Errorf("token publishing: %d", w.Code)
+	}
+	if w := f.do("GET", "/drafts", nil, map[string]string{"Authorization": "Bearer " + tok}); w.Code == 200 {
+		t.Error("token opened the drafts page")
+	}
+	if rd, _ := f.s.st.get(context.Background(), out.ID); rd.Status != statusDraft {
+		t.Errorf("status %s", rd.Status)
+	}
+	if f.masto.postCount() != 0 {
+		t.Error("something was posted")
+	}
+}
+
+// ---------------------------------------------------------------- publishing
+
+func TestPublishToMastodon(t *testing.T) {
+	f := newFixture(t, true)
+	d := f.draft(today[1])
+	c := f.login("Magos")
+	hash, csrf, cc := f.draftForm(d.ID, c)
+	if hash == "" {
+		t.Fatal("no publish form for an editor")
+	}
+
+	// From another site: CSRF refuses.
+	if w := f.post("/drafts/"+d.ID+"/publish", url.Values{"hash": {hash}, "mode": {"mastodon"}}, "cross-site", c); w.Code != 403 {
+		t.Errorf("cross-site publish: %d", w.Code)
+	}
+	// A stale page (another hash): nothing goes out.
+	if w := f.post("/drafts/"+d.ID+"/publish", url.Values{"hash": {strings.Repeat("0", 64)}, "mode": {"mastodon"}, "csrf": {csrf}}, "same-origin", c, cc); w.Code != 409 {
+		t.Errorf("stale hash: %d", w.Code)
+	}
+	if f.masto.postCount() != 0 {
+		t.Fatal("posted with a stale hash")
+	}
+	w := f.post("/drafts/"+d.ID+"/publish", url.Values{"hash": {hash}, "mode": {"mastodon"}, "csrf": {csrf}}, "same-origin", c, cc)
+	if w.Code != 303 || w.Header().Get("Location") != "/r/"+d.ID {
+		t.Fatalf("publish: %d %s", w.Code, w.Body.String())
+	}
+	if f.masto.postCount() != 1 {
+		t.Fatalf("%d posts", f.masto.postCount())
+	}
+	p := f.masto.posts[0]
+	want := golden(t, "toot-02.md") + "\n\nhttps://updates.test/r/" + d.ID
+	if p.Get("status") != want || p.Get("content_type") != "text/markdown" || p.Get("visibility") != "public" || f.masto.keys[0] != "updates-"+d.ID {
+		t.Errorf("post: %q %v key %q", p.Get("status"), p, f.masto.keys[0])
+	}
+	rd, _ := f.s.st.get(context.Background(), d.ID)
+	if rd.Status != statusPublished || rd.MastodonURL == "" || rd.PublishedBy != "bolha:ana" {
+		t.Errorf("round after publish: %+v", rd)
+	}
+	if body := f.get("/r/" + d.ID).Body.String(); !strings.Contains(body, rd.MastodonURL) {
+		t.Error("round page without the post link")
+	}
+	// A second click never posts twice.
+	f.post("/drafts/"+d.ID+"/publish", url.Values{"hash": {hash}, "mode": {"mastodon"}, "csrf": {csrf}}, "same-origin", c, cc)
+	if f.masto.postCount() != 1 {
+		t.Error("posted twice")
+	}
+}
+
+func TestViewerCannotPublishOrEdit(t *testing.T) {
+	f := newFixture(t, true)
+	d := f.draft(today[2])
+	c := f.login("Protetores")
+	w := f.get("/drafts/"+d.ID, c)
+	if w.Code != 200 || reHash.MatchString(w.Body.String()) || strings.Contains(w.Body.String(), `action="/drafts/`+d.ID+`"`) {
+		t.Fatalf("viewer page: %d", w.Code)
+	}
+	if w := f.post("/drafts/"+d.ID+"/publish", url.Values{"hash": {tootHash(toot(d, f.s.link(d.ID)))}, "mode": {"mastodon"}}, "same-origin", c); w.Code != 403 {
+		t.Errorf("viewer publish: %d", w.Code)
+	}
+	if w := f.post("/drafts/"+d.ID+"/discard", nil, "same-origin", c); w.Code != 403 {
+		t.Errorf("viewer discard: %d", w.Code)
+	}
+	if f.masto.postCount() != 0 {
+		t.Error("viewer posted")
+	}
+}
+
+func TestPostingOffAndSiteOnly(t *testing.T) {
+	f := newFixture(t, false)
+	d := f.draft(today[2])
+	c := f.login("Fundador")
+	hash, csrf, cc := f.draftForm(d.ID, c)
+	if w := f.post("/drafts/"+d.ID+"/publish", url.Values{"hash": {hash}, "mode": {"mastodon"}, "csrf": {csrf}}, "same-origin", c, cc); w.Code != 409 {
+		t.Errorf("posting off: %d", w.Code)
+	}
+	if w := f.post("/drafts/"+d.ID+"/publish", url.Values{"hash": {hash}, "mode": {"site"}, "csrf": {csrf}}, "same-origin", c, cc); w.Code != 303 {
+		t.Fatalf("site only: %d", w.Code)
+	}
+	if rd, _ := f.s.st.get(context.Background(), d.ID); rd.Status != statusPublished || rd.MastodonURL != "" {
+		t.Errorf("site only: %+v", rd)
+	}
+	if f.masto.postCount() != 0 {
+		t.Error("site only posted")
+	}
+}
+
+func TestFailedPostCanBeRetried(t *testing.T) {
+	f := newFixture(t, true)
+	d := f.draft(today[0])
+	c := f.login("Magos")
+	hash, csrf, cc := f.draftForm(d.ID, c)
+	f.masto.fail = true
+	w := f.post("/drafts/"+d.ID+"/publish", url.Values{"hash": {hash}, "mode": {"mastodon"}, "csrf": {csrf}}, "same-origin", c, cc)
+	if w.Code != 303 || !strings.Contains(w.Header().Get("Location"), "post_failed") {
+		t.Fatalf("failed post: %d %q", w.Code, w.Header().Get("Location"))
+	}
+	rd, _ := f.s.st.get(context.Background(), d.ID)
+	if rd.Status != statusDraft || rd.LastError == "" {
+		t.Fatalf("after failure: %+v", rd)
+	}
+	if body := f.get("/r/" + d.ID).Code; body != 404 {
+		t.Error("failed round is public")
+	}
+	f.masto.fail = false
+	f.post("/drafts/"+d.ID+"/publish", url.Values{"hash": {hash}, "mode": {"mastodon"}, "csrf": {csrf}}, "same-origin", c, cc)
+	if rd, _ := f.s.st.get(context.Background(), d.ID); rd.Status != statusPublished || f.masto.postCount() != 1 {
+		t.Fatalf("retry: %+v, %d posts", rd, f.masto.postCount())
+	}
+}
+
+func TestEditDraft(t *testing.T) {
+	f := newFixture(t, true)
+	d := f.draft(today[2])
+	c := f.login("Magos")
+	oldHash, csrf, cc := f.draftForm(d.ID, c)
+	form := url.Values{"csrf": {csrf}, "rows": {"3"}, "note": {"Rodada de teste"},
+		"app_0": {"bookwyrm"}, "name_0": {"BookWyrm"}, "family_0": {"bolha"}, "from_0": {"0.9.4"}, "to_0": {"0.9.5"}, "url_0": {"bolha.review"},
+		"app_1": {"hermitstash"}, "name_1": {"HermitStash"}, "family_1": {"bolha"}, "from_1": {"1.16.1"}, "to_1": {"1.16.2"}, "remove_1": {"on"},
+	}
+	if w := f.post("/drafts/"+d.ID, form, "same-origin", c, cc); w.Code != 303 {
+		t.Fatalf("save: %d %s", w.Code, w.Body.String())
+	}
+	rd, _ := f.s.st.get(context.Background(), d.ID)
+	if len(rd.Items) != 1 || rd.Note != "Rodada de teste" {
+		t.Fatalf("saved: %+v", rd)
+	}
+	// The page opened before the edit can no longer publish.
+	if w := f.post("/drafts/"+d.ID+"/publish", url.Values{"hash": {oldHash}, "mode": {"mastodon"}, "csrf": {csrf}}, "same-origin", c, cc); w.Code != 409 {
+		t.Errorf("publish with the old preview: %d", w.Code)
+	}
+	// Invalid input comes back with the errors, nothing saved.
+	form.Set("name_0", "Book@Wyrm")
+	w := f.post("/drafts/"+d.ID, form, "same-origin", c, cc)
+	if w.Code != 422 || !strings.Contains(w.Body.String(), translations["pt"]["err_invalid"]) {
+		t.Errorf("invalid save: %d", w.Code)
+	}
+	// A new round from the web.
+	form.Set("name_0", "BookWyrm")
+	if w := f.post("/drafts", form, "same-origin", c, cc); w.Code != 303 || !strings.HasPrefix(w.Header().Get("Location"), "/drafts/2026-11-22-02") {
+		t.Errorf("create: %d %q", w.Code, w.Header().Get("Location"))
+	}
+	// Discard.
+	if w := f.post("/drafts/"+d.ID+"/discard", url.Values{"csrf": {csrf}}, "same-origin", c, cc); w.Code != 303 {
+		t.Errorf("discard: %d", w.Code)
+	}
+	if w := f.post("/drafts/"+d.ID, form, "same-origin", c, cc); w.Code != 409 {
+		t.Errorf("edit after discard: %d", w.Code)
+	}
+}
+
+// ---------------------------------------------------------------- import
+
+func TestImportIsIdempotentAndNeverPosts(t *testing.T) {
+	f := newFixture(t, true)
+	f.masto.timeline = fixturePosts(t)
+	m := &mastodon{instance: f.masto.srv.URL, client: http.DefaultClient}
+	var out bytes.Buffer
+	if err := importMastodon(context.Background(), f.s.st, m, []string{"updates"}, true, &out); err != nil {
+		t.Fatal(err)
+	}
+	if st, _ := f.s.st.stats(context.Background(), f.s.now()); st.Rounds != 0 {
+		t.Fatal("dry run wrote")
+	}
+	if err := importMastodon(context.Background(), f.s.st, m, []string{"updates"}, false, &out); err != nil {
+		t.Fatal(err)
+	}
+	st, _ := f.s.st.stats(context.Background(), f.s.now())
+	if st.Rounds != 35 {
+		t.Fatalf("%d rounds imported", st.Rounds)
+	}
+	out.Reset()
+	if err := importMastodon(context.Background(), f.s.st, m, []string{"updates"}, false, &out); err != nil {
+		t.Fatal(err)
+	}
+	if st2, _ := f.s.st.stats(context.Background(), f.s.now()); st2.Rounds != 35 || !strings.Contains(out.String(), "0 posts added, 35 already in") {
+		t.Fatalf("second import: %d rounds, %q", st2.Rounds, out.String())
+	}
+	if f.masto.postCount() != 0 {
+		t.Fatal("the import posted")
+	}
+	// Imported rounds are dated by their posts and link to them.
+	body := f.get("/").Body.String()
+	if !strings.Contains(body, "https://bolha.us/@atualizacoes/117661044170965781") {
+		t.Error("home without the imported post link")
 	}
 }

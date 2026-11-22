@@ -1,0 +1,420 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+)
+
+const perPage = 15
+
+// ---------------------------------------------------------------- public pages
+
+type dayGroup struct {
+	Day    time.Time
+	Rounds []Round
+}
+
+type indexData struct {
+	Filter     string
+	Days       []dayGroup
+	Stats      stats
+	Page       int
+	Prev, Next int // 0 = none
+}
+
+func groupByDay(rs []Round) []dayGroup {
+	var out []dayGroup
+	for _, r := range rs {
+		d := r.PublishedAt.In(saoPaulo)
+		if n := len(out); n > 0 && sameDay(out[n-1].Day, d) {
+			out[n-1].Rounds = append(out[n-1].Rounds, r)
+			continue
+		}
+		out = append(out, dayGroup{Day: d, Rounds: []Round{r}})
+	}
+	return out
+}
+
+func sameDay(a, b time.Time) bool {
+	ay, am, ad := a.Date()
+	by, bm, bd := b.Date()
+	return ay == by && am == bm && ad == bd
+}
+
+func (s *server) handleIndex(w http.ResponseWriter, r *http.Request) {
+	f := r.URL.Query().Get("f")
+	if f != "" && f != "bolha" && f != "gcn" && f != "sec" {
+		f = ""
+	}
+	n, _ := strconv.Atoi(r.URL.Query().Get("page"))
+	if n < 1 || n > 1000 {
+		n = 1
+	}
+	rs, err := s.st.published(r.Context(), f, perPage+1, (n-1)*perPage)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	d := indexData{Filter: f, Page: n}
+	if len(rs) > perPage {
+		rs, d.Next = rs[:perPage], n+1
+	}
+	if n > 1 {
+		d.Prev = n - 1
+	}
+	if n > 1 && len(rs) == 0 {
+		s.renderError(w, r, http.StatusNotFound)
+		return
+	}
+	d.Days = groupByDay(rs)
+	if d.Stats, err = s.st.stats(r.Context(), s.now()); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	p := s.newPage(w, r)
+	p.Data = d
+	s.render(w, http.StatusOK, "index.html", p)
+}
+
+// handleRound shows a published round. Drafts are not here: /drafts/{id} is behind sign-in.
+func (s *server) handleRound(w http.ResponseWriter, r *http.Request) {
+	rd, err := s.st.get(r.Context(), r.PathValue("id"))
+	if errors.Is(err, errNotFound) || (err == nil && rd.Status != statusPublished) {
+		s.renderError(w, r, http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	p := s.newPage(w, r)
+	p.Data = rd
+	s.render(w, http.StatusOK, "round.html", p)
+}
+
+func (s *server) handleApps(w http.ResponseWriter, r *http.Request) {
+	apps, err := s.st.apps(r.Context())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	p := s.newPage(w, r)
+	p.Data = apps
+	s.render(w, http.StatusOK, "apps.html", p)
+}
+
+type appData struct {
+	App, Name string
+	History   []appVersion
+}
+
+func (s *server) handleApp(w http.ResponseWriter, r *http.Request) {
+	app := r.PathValue("app")
+	if !reApp.MatchString(app) {
+		s.renderError(w, r, http.StatusNotFound)
+		return
+	}
+	h, err := s.st.appHistory(r.Context(), app)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if len(h) == 0 {
+		s.renderError(w, r, http.StatusNotFound)
+		return
+	}
+	p := s.newPage(w, r)
+	p.Data = appData{App: app, Name: h[0].Item.Name, History: h}
+	s.render(w, http.StatusOK, "app.html", p)
+}
+
+// ---------------------------------------------------------------- drafts
+
+func (s *server) handleDrafts(w http.ResponseWriter, r *http.Request) {
+	rs, err := s.st.drafts(r.Context())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	p := s.newPage(w, r)
+	s.private(w, r, &p)
+	p.Data = rs
+	s.render(w, http.StatusOK, "drafts.html", p)
+}
+
+type errView struct {
+	Item  int // 1-based; 0 = the round
+	Field string
+	Code  string
+}
+
+type draftData struct {
+	Round   Round
+	New     bool
+	Rows    []Item // the form: the items and one empty row
+	Errors  []errView
+	Message string // a key in T: saved, changed, post_failed...
+	Preview string
+	Hash    string
+	Chars   int
+	Max     int
+	TooLong bool
+	Posting bool // a Mastodon token is configured
+}
+
+func (s *server) link(id string) string {
+	if s.cfg.baseURL == "" {
+		return ""
+	}
+	return s.cfg.baseURL + "/r/" + id
+}
+
+func (s *server) draftPage(w http.ResponseWriter, r *http.Request, status int, d draftData) {
+	if d.Rows == nil {
+		d.Rows = append(append([]Item{}, d.Round.Items...), Item{Family: "bolha"})
+	}
+	if !d.New {
+		d.Preview = toot(d.Round, s.link(d.Round.ID))
+		d.Hash = tootHash(d.Preview)
+		d.Chars = utf8.RuneCountInString(d.Preview)
+	}
+	d.Max = s.cfg.maxChars
+	d.TooLong = d.Chars > d.Max
+	d.Posting = s.masto.enabled()
+	p := s.newPage(w, r)
+	s.private(w, r, &p)
+	p.Data = d
+	s.render(w, status, "draft.html", p)
+}
+
+func (s *server) loadDraft(w http.ResponseWriter, r *http.Request) (Round, bool) {
+	rd, err := s.st.get(r.Context(), r.PathValue("id"))
+	if errors.Is(err, errNotFound) {
+		s.renderError(w, r, http.StatusNotFound)
+		return rd, false
+	}
+	if err != nil {
+		s.fail(w, r, err)
+		return rd, false
+	}
+	return rd, true
+}
+
+func (s *server) handleDraft(w http.ResponseWriter, r *http.Request) {
+	rd, ok := s.loadDraft(w, r)
+	if !ok {
+		return
+	}
+	if rd.Status == statusPublished {
+		http.Redirect(w, r, "/r/"+rd.ID, http.StatusSeeOther)
+		return
+	}
+	d := draftData{Round: rd}
+	if m := r.URL.Query().Get("m"); m == "saved" || m == "created" || m == "post_failed" {
+		d.Message = m
+	}
+	s.draftPage(w, r, http.StatusOK, d)
+}
+
+func (s *server) handleNewDraft(w http.ResponseWriter, r *http.Request) {
+	s.draftPage(w, r, http.StatusOK, draftData{New: true, Rows: []Item{{Family: "bolha"}, {Family: "bolha"}, {Family: "bolha"}}})
+}
+
+// readForm reads the draft form: note, note_en and rows of indexed fields (app_0, name_0...).
+// Empty rows and rows marked for removal are dropped.
+func readForm(r *http.Request) (Round, []Item) {
+	var rd Round
+	rd.Note, rd.NoteEN = r.PostFormValue("note"), r.PostFormValue("note_en")
+	n, _ := strconv.Atoi(r.PostFormValue("rows"))
+	n = min(max(n, 0), maxItems+5)
+	var rows []Item
+	for i := 0; i < n; i++ {
+		v := func(f string) string { return r.PostFormValue(fmt.Sprintf("%s_%d", f, i)) }
+		it := Item{App: v("app"), Name: v("name"), Component: v("component"), Family: v("family"),
+			From: v("from"), To: v("to"), Level: v("level"), Security: v("security") == "on",
+			Note: v("note"), NoteEN: v("note_en"), URL: v("url"), Upstream: v("upstream")}
+		rows = append(rows, it)
+		if v("remove") == "on" {
+			continue
+		}
+		if strings.TrimSpace(it.App+it.Name+it.From+it.To+it.URL+it.Note) == "" {
+			continue
+		}
+		rd.Items = append(rd.Items, it)
+	}
+	return rd, rows
+}
+
+func toErrViews(errs []FieldError) []errView {
+	out := make([]errView, len(errs))
+	for i, e := range errs {
+		out[i] = errView{Item: e.Item + 1, Field: e.Field, Code: e.Code}
+	}
+	return out
+}
+
+func (s *server) actor(r *http.Request) string {
+	if u, ok := s.auth.User(r); ok {
+		return u.Key()
+	}
+	return "?"
+}
+
+func (s *server) handleCreateDraft(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 256<<10)
+	rd, rows := readForm(r)
+	if errs := validate(&rd); len(errs) > 0 {
+		s.draftPage(w, r, http.StatusUnprocessableEntity, draftData{New: true, Round: rd, Rows: append(rows, Item{Family: "bolha"}), Errors: toErrViews(errs)})
+		return
+	}
+	rd.Status, rd.CreatedAt, rd.CreatedBy = statusDraft, s.now(), s.actor(r)
+	if err := s.st.create(r.Context(), &rd); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	log.Printf("draft %s created by %s", rd.ID, rd.CreatedBy)
+	http.Redirect(w, r, "/drafts/"+rd.ID+"?m=created", http.StatusSeeOther)
+}
+
+func (s *server) handleSaveDraft(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 256<<10)
+	cur, ok := s.loadDraft(w, r)
+	if !ok {
+		return
+	}
+	in, rows := readForm(r)
+	in.ID, in.Status, in.CreatedAt, in.CreatedBy = cur.ID, cur.Status, cur.CreatedAt, cur.CreatedBy
+	if cur.Status != statusDraft {
+		s.draftPage(w, r, http.StatusConflict, draftData{Round: cur, Message: "not_draft"})
+		return
+	}
+	if errs := validate(&in); len(errs) > 0 {
+		s.draftPage(w, r, http.StatusUnprocessableEntity, draftData{Round: in, Rows: append(rows, Item{Family: "bolha"}), Errors: toErrViews(errs)})
+		return
+	}
+	switch err := s.st.update(r.Context(), cur.ID, in); {
+	case errors.Is(err, errState):
+		s.draftPage(w, r, http.StatusConflict, draftData{Round: cur, Message: "not_draft"})
+		return
+	case err != nil:
+		s.fail(w, r, err)
+		return
+	}
+	log.Printf("draft %s saved by %s", cur.ID, s.actor(r))
+	http.Redirect(w, r, "/drafts/"+cur.ID+"?m=saved", http.StatusSeeOther)
+}
+
+// handlePublish publishes a draft to the site, and to Mastodon when asked and configured.
+// The form carries the hash of the post it showed: if the round changed since, nothing goes
+// out and the page shows the new text. The round is marked "publishing" before the call, so
+// a second click cannot post twice; Mastodon's idempotency key covers a retry.
+func (s *server) handlePublish(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
+	rd, ok := s.loadDraft(w, r)
+	if !ok {
+		return
+	}
+	if rd.Status != statusDraft && rd.Status != statusPublishing {
+		s.draftPage(w, r, http.StatusConflict, draftData{Round: rd, Message: "not_draft"})
+		return
+	}
+	if errs := validate(&rd); len(errs) > 0 {
+		s.draftPage(w, r, http.StatusUnprocessableEntity, draftData{Round: rd, Errors: toErrViews(errs)})
+		return
+	}
+	text := toot(rd, s.link(rd.ID))
+	if r.PostFormValue("hash") != tootHash(text) {
+		s.draftPage(w, r, http.StatusConflict, draftData{Round: rd, Message: "changed"})
+		return
+	}
+	by := s.actor(r)
+	if r.PostFormValue("mode") != "mastodon" {
+		switch err := s.st.publishSiteOnly(r.Context(), rd.ID, by, s.now()); {
+		case errors.Is(err, errState):
+			s.draftPage(w, r, http.StatusConflict, draftData{Round: rd, Message: "not_draft"})
+		case err != nil:
+			s.fail(w, r, err)
+		default:
+			log.Printf("round %s published to the site by %s", rd.ID, by)
+			http.Redirect(w, r, "/r/"+rd.ID, http.StatusSeeOther)
+		}
+		return
+	}
+	if !s.masto.enabled() {
+		s.draftPage(w, r, http.StatusConflict, draftData{Round: rd, Message: "posting_off"})
+		return
+	}
+	if utf8.RuneCountInString(text) > s.cfg.maxChars {
+		s.draftPage(w, r, http.StatusUnprocessableEntity, draftData{Round: rd, Message: "too_long"})
+		return
+	}
+	switch err := s.st.startPosting(r.Context(), rd.ID); {
+	case errors.Is(err, errState):
+		s.draftPage(w, r, http.StatusConflict, draftData{Round: rd, Message: "not_draft"})
+		return
+	case err != nil:
+		s.fail(w, r, err)
+		return
+	}
+	// The post gets its own budget, well inside the server's WriteTimeout, and does not
+	// stop if the visitor closes the tab.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 20*time.Second)
+	defer cancel()
+	// Locked now (no edit passes a "publishing" round): read it again, so what goes out is
+	// exactly what the person saw, even if someone saved between the check and the lock.
+	locked, err := s.st.get(ctx, rd.ID)
+	if err == nil && tootHash(toot(locked, s.link(rd.ID))) != r.PostFormValue("hash") {
+		err = errState
+	}
+	if err != nil {
+		if e := s.st.postFailed(ctx, rd.ID, "changed before posting"); e != nil {
+			log.Printf("round %s: %v", rd.ID, e)
+		}
+		if errors.Is(err, errState) {
+			s.draftPage(w, r, http.StatusConflict, draftData{Round: locked, Message: "changed"})
+			return
+		}
+		s.fail(w, r, err)
+		return
+	}
+	st, err := s.masto.post(ctx, text, rd.ID)
+	if err != nil {
+		log.Printf("round %s: post failed: %v", rd.ID, err)
+		if e := s.st.postFailed(ctx, rd.ID, err.Error()); e != nil {
+			log.Printf("round %s: %v", rd.ID, e)
+		}
+		http.Redirect(w, r, "/drafts/"+rd.ID+"?m=post_failed", http.StatusSeeOther)
+		return
+	}
+	if err := s.st.posted(ctx, rd.ID, by, st.ID, st.URL, s.now()); err != nil {
+		// Posted, but not recorded: the round stays "publishing" and a retry returns the
+		// same post (idempotency key), so the editors can finish it.
+		s.fail(w, r, err)
+		return
+	}
+	log.Printf("round %s posted to %s by %s", rd.ID, st.URL, by)
+	http.Redirect(w, r, "/r/"+rd.ID, http.StatusSeeOther)
+}
+
+func (s *server) handleDiscard(w http.ResponseWriter, r *http.Request) {
+	rd, ok := s.loadDraft(w, r)
+	if !ok {
+		return
+	}
+	switch err := s.st.discard(r.Context(), rd.ID); {
+	case errors.Is(err, errState):
+		s.draftPage(w, r, http.StatusConflict, draftData{Round: rd, Message: "not_draft"})
+	case err != nil:
+		s.fail(w, r, err)
+	default:
+		log.Printf("draft %s discarded by %s", rd.ID, s.actor(r))
+		http.Redirect(w, r, "/drafts", http.StatusSeeOther)
+	}
+}

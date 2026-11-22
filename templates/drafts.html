@@ -1,0 +1,18 @@
+{{template "head" .}}
+<section class="hero">
+  <p class="kicker">{{.T.kicker}}</p>
+  <h1>{{.T.drafts_a}} <em>{{.T.drafts_b}}</em></h1>
+  <p class="lede">{{.T.drafts_lede}}</p>
+  {{if .Editor}}<p><a class="btn" href="/drafts/new">{{.T.new_round}}</a></p>{{end}}
+</section>
+{{range .Data}}
+<article class="card round">
+  <div class="round-h">
+    <a class="mono" href="/drafts/{{.ID}}">{{.ID}}</a>
+    <span class="small">{{index $.T (printf "status_%s" .Status)}} · {{.CreatedBy}} · {{date .CreatedAt $.Lang}} {{clock .CreatedAt}}</span>
+  </div>
+  {{if .LastError}}<p class="round-note warn-text">{{$.T.last_error}}: {{.LastError}}</p>{{end}}
+  {{range .Items}}{{template "item" (dict "It" . "T" $.T "Lang" $.Lang "Link" false)}}{{end}}
+</article>
+{{else}}<p class="small">{{.T.no_drafts}}</p>{{end}}
+{{template "foot" .}}

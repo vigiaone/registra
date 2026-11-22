@@ -1,22 +1,60 @@
 # updates
 
-
-One-line description of what updates does and for whom.
+The bolha's release log, at [updates.bolha.io](https://updates.bolha.io): every upgrade of the
+bolha and gcn services, with the old version, the new one and the reason. Each batch of
+upgrades is a **round**: the agent that did the work sends it as a draft, a person checks the
+exact post and publishes it to the site and, in the same click, to the
+[@atualizacoes](https://bolha.us/@atualizacoes) account on bolha.us.
 
 ## Contents
 
 - [Using it](#using-it)
+- [Sending a draft (API)](#sending-a-draft-api)
 - [Testing and security](#testing-and-security)
 - [Architecture](#architecture)
 - [Install](#install)
+- [Versions](#versions)
 - [Development](#development)
 - [License](#license)
 
 ## Using it
 
-Open the site. Pages are in Portuguese and English: the browser's language is used, and the
-PT/EN links switch it (remembered in a cookie). Release notes are at `/release-notes`, and
-the same data as JSON at `/release-notes.json`.
+**Everyone** sees the published rounds, newest first and grouped by day, with filters (bolha,
+gcn, security), a page per app with its whole history (`/apps/<app>`), and feeds
+(`/feed.xml` Atom, `/feed.json` JSON Feed with the structured items). Pages are in Portuguese
+and English.
+
+**People of the bolha team** sign in with their bolha.us account. Viewers (Sábios, Protetores)
+see the drafts; editors (Magos) and admins (Fundador) edit them, create rounds on the web and
+publish:
+
+- **Publish to the site and Mastodon**: posts the previewed text on @atualizacoes and publishes
+  the round. The text is the house format (`## Bolha Updates`, `## GCN Updates`, the address in
+  a sub-item, the vaults without one) plus a link to the round.
+- **Publish to the site only**, or **Discard**.
+
+The post goes out exactly as previewed: if the round changed after the page was opened, nothing
+is posted and the page shows the new text.
+
+## Sending a draft (API)
+
+```sh
+curl -sS https://updates.bolha.io/api/drafts \
+  -H "Authorization: Bearer $UPDATES_DRAFT_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"items":[{"app":"memos","name":"Memos","family":"gcn","from":"26.11.1","to":"26.11.2",
+       "url":"memos.gutocarvalho.net"},
+      {"app":"psono-server","name":"Cofre GCN","component":"API/backend","family":"gcn",
+       "from":"7.5.11","to":"7.5.12","security":true,
+       "note":"Corrige leitura indevida ao mover links.","upstream":"https://gitlab.com/psono/psono-server/-/tags/v7.5.12"}]}'
+```
+
+The answer (201) has the round's `id`, its draft page and the `preview` of the post. Fields
+per item: `app` (a slug that groups the history), `name`, `component` (a part of a multi-part
+app), `family` (`bolha`, `gcn`, `both`), `from`, `to`, `level` (`patch`, `minor`, `major`,
+`rebuild`; computed from the versions when left out), `security`, `note`, `note_en`, `url`
+(the host, without `https://`), `upstream` (https). A refusal (422) lists the fields to fix.
+A draft token only creates drafts; it never publishes or opens a page. Tokens:
+`updates token add <name> [--days N]`, `updates token list`, `updates token revoke <id>`.
 
 ## Testing and security
 
@@ -24,69 +62,80 @@ the same data as JSON at `/release-notes.json`.
 stage from `open/gcn/ci-templates`, file `security.yml`) runs on every push to `main` and on
 merge requests. The image is built and published only from `main`.
 
-- Blocking (the pipeline fails and no image is published):
-  - `go vet`, a `gofmt` check and the test suite;
-  - `govulncheck`: known vulnerabilities in Go code paths this app actually reaches;
-  - `betterleaks`: secrets committed to the repository (maintained Gitleaks successor, v1);
-  - `trivy`: critical vulnerabilities that have a fix, secrets and misconfigurations.
-- Informative (reported, not blocking): `gosec`, `semgrep`, `hadolint` (Dockerfile), `yamllint`,
-  and `poutine` (security of the CI pipeline itself).
+- Blocking: `go vet`, a `gofmt` check and the test suite; `govulncheck`; `betterleaks`
+  (secrets); `trivy` (critical vulnerabilities with a fix, secrets, misconfigurations).
+- Informative: `gosec`, `semgrep`, `hadolint`, `yamllint`, `poutine`.
 
-**The test suite** runs the real routes and templates:
+**The test suite** runs the real routes and templates against a fake bolha.us (sign-in, posting
+and timelines):
 
-- security headers on every response (CSP without inline code, `nosniff`, referrer and frame
-  policies), and no inline script or style in any page, so the CSP really holds;
-- pages, 404, health check, robots.txt, release notes page and JSON, and that every `VERSION`
-  has its changelog entry;
-- language choice (query, cookie, browser, default) and every text present in both languages;
-- a panic costs one request a 500 without showing its text;
-- the container healthcheck finds the server whatever form `UPDATES_LISTEN` takes; bad settings
-  are refused at start.
+- the post's text equals the three posts published on 2026-11-22, byte for byte;
+- validation of everything a post carries (mentions, hashtags, Markdown, line breaks, versions,
+  hosts, https links, the vaults' rule, limits);
+- drafts, interrupted posts and discarded rounds never appear on a public page or feed;
+- the API refuses a request without a token, a browser session, a bad token, unknown fields
+  and a post over the instance's limit; a token never publishes or opens a page;
+- publishing: CSRF from another site refused, a stale preview posts nothing, the post is sent
+  once (a second click and a retry after a failure never post twice), viewers cannot publish,
+  posting off publishes to the site only;
+- the import reads the 35 real posts in their four HTML shapes, is idempotent and never posts;
+- the template's rules: security headers everywhere, nothing inline, both languages, panics
+  contained, the healthcheck, config validation.
 
-**Reviews.** None yet beyond the automated checks above. List here what is actually done
-(manual review, Strix runs) with dates; don't claim more.
+**Reviews.** 2026-11-22: design reviewed before coding (draft tokens vs goweb's read-only
+tokens, post-once, preview binding); no manual pentest yet.
 
 **Reporting a vulnerability.** Write to contato@gutocarvalho.net. Please don't open a public
 issue for it.
 
 ## Architecture
 
-**Why it exists.** Say what problem the app solves and why it is its own app.
+**Why it exists.** The @atualizacoes posts are the log people follow, but a post cannot be
+filtered, holds no structure (security fix? which app? since when?) and its format depended on
+whoever wrote it. Here the data is structured and the post is generated from it.
 
 **How it works.**
 
-1. The browser asks for a page; the server picks the language and renders the page from the
-   embedded templates.
-2. Static files (CSS) come from the binary itself under `/assets/`.
-3. The release notes are parsed from the embedded `CHANGELOG.md` at start.
+1. At the end of an upgrade, the agent sends the round to `POST /api/drafts` with a draft
+   token. It is checked and stored as a draft ([decision 0003](docs/decisions/0003-draft-tokens-and-publishing.md)).
+2. An editor opens `/drafts/<id>`, edits if needed, and publishes. The round is locked, read
+   again, compared with the preview's hash and posted with the round id as idempotency key.
+3. The public pages and feeds read only published rounds from SQLite
+   ([decision 0002](docs/decisions/0002-sqlite-rounds.md)).
 
-**Components.**
-
-```
-browser ──HTTPS──▶ reverse proxy ──HTTP──▶ updates (one static binary)
-                                            ├─ templates/ and assets/ (embedded)
-                                            └─ CHANGELOG.md, VERSION (embedded)
-```
-
-**Where data lives.** Nowhere: the app keeps no state. The only thing it sets is the language
-cookie in the browser. (Update this when the app gets a database or a cache: say which data goes
-where and for how long.)
+Sign-in, CSRF and the tokens come from the `goweb` module; the look from `open/gcn/ui`.
 
 ## Install
 
 ```sh
-cp .env.example .env     # adjust if needed
-docker compose up -d --build
+cp .env.example .env    # fill in the secret, the Mastodon app and (later) the account token
+docker compose up -d
+docker exec -it updates /updates token add claude --days 365
+docker exec -it updates /updates import-mastodon -dry-run   # then without -dry-run
 ```
 
-It listens on 127.0.0.1:8080; put it behind your reverse proxy with HTTPS. Settings:
+It listens on 127.0.0.1:8080; put it behind your reverse proxy with HTTPS. Data (SQLite and the
+draft tokens) lives in `UPDATES_DATA_DIR` (`/data` in the image). Settings:
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `UPDATES_LISTEN` | `:8080` | address to listen on (`host:port` or `:port`); the healthcheck follows it |
-| `UPDATES_LANG` | `en` | language when the browser asks for neither pt nor en |
+| `UPDATES_LISTEN` | `:8080` | address to listen on; the healthcheck follows it |
+| `UPDATES_LANG` | `pt` | language when the browser asks for neither pt nor en; the feeds' language |
+| `UPDATES_FAMILY` | `bolha` | the look: `bolha` (yellow) or `gcn` (red) |
+| `UPDATES_DATA_DIR` | `data` | the SQLite file and the draft tokens |
+| `UPDATES_BASE_URL`, `UPDATES_SECRET` | | sign-in (goweb): public URL, 32+ character secret |
+| `UPDATES_INSTANCE`, `UPDATES_CLIENT_ID`, `UPDATES_CLIENT_SECRET`, `UPDATES_ROLES` | | the Mastodon app for sign-in and the roles that sign in |
+| `UPDATES_MASTODON_INSTANCE` | `https://bolha.us` | where the official account lives |
+| `UPDATES_MASTODON_TOKEN` | | the official account's token; empty = posting off |
+| `UPDATES_POST_VISIBILITY` | `public` | `public`, `unlisted`, `private` or `direct` |
+| `UPDATES_MAX_CHARS` | `2400` | the instance's post limit |
 
-The published image is `registry.gutocarvalho.net/images/updates:<X.Y.Z-BUILD>`.
+## Versions
+
+`VERSION` holds `X.Y.Z`; CI adds the pipeline number (`X.Y.Z-BUILD`), shown in the footer and
+in `/release-notes.json`. Images: `registry.gutocarvalho.net/images/updates:X.Y.Z-BUILD`
+(immutable, the one to deploy), `X.Y.Z` and `latest`. What changed: [CHANGELOG.md](CHANGELOG.md),
+also at `/release-notes`.
 
 ## Development
 

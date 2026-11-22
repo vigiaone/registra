@@ -19,15 +19,23 @@ Run it: `go run .` and open http://127.0.0.1:8080. Settings are UPDATES_* variab
 
 | File | What it holds |
 |---|---|
-| `main.go` | config from env (UPDATES_LISTEN, UPDATES_LANG, UPDATES_FAMILY), `-healthcheck`, the HTTP server with its timeouts, graceful shutdown |
-| `server.go` | routes, security headers, panic recovery, page rendering, error pages |
-| `i18n.go` | every text in pt and en; language from `?lang=`, cookie, Accept-Language, UPDATES_LANG |
+| `main.go` | config from env (UPDATES_*), commands (`token`, `import-mastodon`), `-healthcheck`, the HTTP server with its timeouts |
+| `model.go` | `Round` and `Item`, `validate` (everything a post carries), `levelOf` |
+| `toot.go` | the post's text (`toot`) and the preview hash |
+| `store.go` | SQLite (goweb/sqlitekit): rounds, items, the status transitions, public queries |
+| `server.go` | routes, security headers, cache rules, panic recovery, rendering |
+| `pages.go` | public pages and the draft pages (edit, publish, discard) |
+| `api.go` | `POST /api/drafts` for agents (draft tokens) |
+| `feeds.go` | Atom and JSON Feed |
+| `mastodon.go` | posting to the official account and reading timelines |
+| `importer.go` | the "Updates" posts already on Mastodon → rounds |
+| `i18n.go` | every text in pt and en; language choice; template helpers |
 | `version.go` | version `X.Y.Z-BUILD` from `VERSION` + CI build number; releases from `CHANGELOG.md` |
 | `internal/relnotes/` | copy of open/gcn/relnotes (update with its `sync.sh`, never by hand) |
-| `templates/` | `base.html` (head/foot), one file per page, `error.html` |
-| `assets/` | `style.css` (copy from open/gcn/ui, never edited here); app CSS/JS beside it; nothing inline |
+| `templates/` | `base.html` (head/foot, the item and legend blocks), one file per page, `error.html` |
+| `assets/` | `style.css` (copy from open/gcn/ui, never edited here); `updates.css` for the app's rules; nothing inline |
 | `VISUAL.md` | the visual standard (copy from open/gcn/ui) |
-| `server_test.go` | tests for everything above |
+| `*_test.go`, `testdata/` | tests; the 35 real posts and the three published on 2026-11-22 (golden) |
 | `.gitlab-ci.yml` | shared security stage + test job + image build on `main` |
 | `Dockerfile`, `docker-compose.yml`, `.env.example` | how it runs |
 | `docs/decisions/` | one short file per decision that is expensive to change (data model, sign-in, grants, storage) |
@@ -59,8 +67,14 @@ Run it: `go run .` and open http://127.0.0.1:8080. Settings are UPDATES_* variab
    `VISUAL.md` are copies made by its `sync.sh` (never edit them here; app rules go in a second
    stylesheet) and its `check.sh` must pass. Light and dark, Ubuntu (from `assets/fonts/`, CSP `font-src 'self'`), header with the
    bubble, hero, cards, pills, the fixed footer, badges explained on the page. `UPDATES_FAMILY` (`bolha` yellow, `gcn` red) sets the accent;
-   `new.sh` picks it from the path (`TestFamily`).
-10. **Expensive decisions are written down** in `docs/decisions/` (see its README), in the same
+   `new.sh` picked it from the path.
+10. **Nothing unpublished is public.** Every public query filters on `published`
+    (`TestOnlyPublishedRoundsArePublic`). A token creates drafts only; publishing is a person,
+    behind sign-in and CSRF, posting exactly the previewed text once
+    ([0003](docs/decisions/0003-draft-tokens-and-publishing.md), `TestPublishToMastodon`).
+11. **The post's format is the house format** (`TestTootMatchesPublishedPosts`). Change it only
+    with the people who publish, and update the golden files in the same commit.
+12. **Expensive decisions are written down** in `docs/decisions/` (see its README), in the same
     commit as the change. Read them before undoing something that looks odd.
 
 ## Releasing

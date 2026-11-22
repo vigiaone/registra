@@ -3,19 +3,14 @@
 All notable changes to updates. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/updates:<version>-<build>`.
 
-## 0.3.0 — 2026-11-20
-
-- Ubuntu and Ubuntu Mono, the font of the Bolha UI theme (open/gcn/ui 0.2.0): `assets/fonts/` carries the synced woff2 files, `style.css` loads them and the CSP gains `font-src 'self'`. The system fonts stay as fallback.
-
-## 0.2.1 — 2026-11-08
-
-- The stylesheet and VISUAL.md now come from `open/gcn/ui` (synced copies, ui 0.1.0): one source for every app, checked by its `check.sh`. Adds tables in cards, pills by meaning and the legend.
-
-## 0.2.0 — 2026-11-08
-
-- The look of our apps ([VISUAL.md](VISUAL.md)): numeros's tokens and components, light and dark, system fonts, a header with the bubble, a hero, cards and pills, and the footer "version · source code · part of bolha.io". `UPDATES_FAMILY` picks the accent: `bolha` yellow or `gcn` red (and the "part of" link); `new.sh` sets it from the project's path.
-
 ## 0.1.0 — 2026-11-22
 
-- First version: home page in Portuguese and English, release notes at `/release-notes` and
-  `/release-notes.json`, health check at `/healthz`.
+- First version of the bolha's release log at updates.bolha.io: rounds of upgrades grouped by
+  day, with the family (bolha, gcn or both), the size of each version jump and the security
+  fixes; filters, a page per app with its whole history, and Atom and JSON feeds.
+- Drafts come from the agents through `POST /api/drafts` with a draft token, or from the web.
+  People from bolha.us (Fundador and Magos) edit them, see the exact post and publish to the
+  site, or to the site and the @atualizacoes account in one click. Posting stays off until a
+  token for the account is configured.
+- `updates import-mastodon` brings in the "Updates" posts already on @updates and
+  @atualizacoes (from 2026-10-19), keyed by post, so running it again adds only new ones.

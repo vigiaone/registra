@@ -8,37 +8,67 @@ import (
 	"log"
 	"net/http"
 	"runtime/debug"
+	"time"
 
 	"gitlab.gutocarvalho.net/open/bolha/updates/internal/relnotes"
+	"gitlab.gutocarvalho.net/open/gcn/goweb/auth"
 )
 
 type server struct {
-	cfg  config
-	tmpl *template.Template
-}
-
-func newServer(cfg config, tmpl *template.Template) *server {
-	return &server{cfg: cfg, tmpl: tmpl}
+	cfg    config
+	tmpl   *template.Template
+	st     *store
+	auth   *auth.Auth
+	tokens *auth.Tokens // draft tokens only (decision 0003)
+	masto  *mastodon
+	now    func() time.Time
 }
 
 func (s *server) routes() http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+		if err := s.st.db.PingContext(r.Context()); err != nil {
+			log.Printf("healthz: %v", err)
+			http.Error(w, "db", http.StatusServiceUnavailable)
+			return
+		}
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		fmt.Fprintln(w, "ok")
 	})
 	mux.HandleFunc("GET /robots.txt", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		fmt.Fprint(w, "User-agent: *\nDisallow: /\n")
+		fmt.Fprint(w, "User-agent: *\nDisallow: /drafts\nDisallow: /login\nDisallow: /api/\n")
 	})
 	assets, err := fs.Sub(assetFS, "assets")
 	if err != nil {
 		panic(err)
 	}
-	mux.Handle("GET /assets/", http.StripPrefix("/assets/", http.FileServerFS(assets)))
+	mux.Handle("GET /assets/", publicCache(http.StripPrefix("/assets/", http.FileServerFS(assets))))
+
+	// Public pages: published rounds only.
 	mux.HandleFunc("GET /{$}", s.handleIndex)
+	mux.HandleFunc("GET /r/{id}", s.handleRound)
+	mux.HandleFunc("GET /apps", s.handleApps)
+	mux.HandleFunc("GET /apps/{app}", s.handleApp)
+	mux.HandleFunc("GET /feed.xml", s.handleAtom)
+	mux.HandleFunc("GET /feed.json", s.handleJSONFeed)
 	mux.HandleFunc("GET /release-notes", s.handleNotes)
 	mux.Handle("GET /release-notes.json", relnotes.JSONHandler("updates", version, releases))
+
+	// Signed in: viewers see the drafts, editors change and publish them.
+	s.auth.Register(mux)
+	ed := func(h http.HandlerFunc) http.Handler { return s.auth.Require(auth.Editor, s.auth.CSRF(h)) }
+	mux.Handle("GET /drafts", s.auth.Require(auth.Viewer, http.HandlerFunc(s.handleDrafts)))
+	mux.Handle("GET /drafts/new", s.auth.Require(auth.Editor, http.HandlerFunc(s.handleNewDraft)))
+	mux.Handle("POST /drafts", ed(s.handleCreateDraft))
+	mux.Handle("GET /drafts/{id}", s.auth.Require(auth.Viewer, http.HandlerFunc(s.handleDraft)))
+	mux.Handle("POST /drafts/{id}", ed(s.handleSaveDraft))
+	mux.Handle("POST /drafts/{id}/publish", ed(s.handlePublish))
+	mux.Handle("POST /drafts/{id}/discard", ed(s.handleDiscard))
+
+	// The agents' door: a draft token creates drafts and nothing else.
+	mux.Handle("POST /api/drafts", s.apiDrafts())
+
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		s.renderError(w, r, http.StatusNotFound)
 	})
@@ -46,18 +76,27 @@ func (s *server) routes() http.Handler {
 }
 
 // securityHeaders go on every response. The CSP allows only the app's own files: no
-// inline script or style, no third party. Loosen it per directive, with a comment
-// saying why, when a page really needs more.
+// inline script or style, no third party. connect-src 'self' lets the bolha bar (served by
+// the edge from this host under /__bolha/) read its menu.
 func securityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
-		h.Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; script-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
+		h.Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; script-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "no-referrer")
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("Cross-Origin-Opener-Policy", "same-origin")
 		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
-		h.Set("X-Robots-Tag", "noindex, nofollow")
+		next.ServeHTTP(w, r)
+	})
+}
+
+// publicCache: the public pages and feeds may sit a minute in the edge's cache, so the site
+// stays up through a restart and a crowd costs one request a minute. The signed-in pages
+// override it with no-store.
+func publicCache(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "public, max-age=60")
 		next.ServeHTTP(w, r)
 	})
 }
@@ -89,15 +128,30 @@ type page struct {
 	Notes    bool
 	Releases template.HTML
 	Status   int
+	ErrKey   string
+
+	Public bool       // cacheable, indexable; false for anything behind sign-in
+	User   *auth.User // signed in, if anyone
+	Editor bool
+	CSRF   template.HTML
+
+	Data any // the page's own data
 }
 
 func (s *server) newPage(w http.ResponseWriter, r *http.Request) page {
 	lang := s.language(w, r)
-	return page{Lang: lang, Family: s.cfg.family, T: translations[lang], Version: version, Path: r.URL.Path}
+	p := page{Lang: lang, Family: s.cfg.family, T: translations[lang], Version: version, Path: r.URL.Path, Public: true}
+	if u, ok := s.auth.User(r); ok {
+		p.User = &u
+		p.Editor = u.Level >= auth.Editor
+	}
+	return p
 }
 
-func (s *server) handleIndex(w http.ResponseWriter, r *http.Request) {
-	s.render(w, http.StatusOK, "index.html", s.newPage(w, r))
+// private marks a page that only signed-in people see.
+func (s *server) private(w http.ResponseWriter, r *http.Request, p *page) {
+	p.Public = false
+	p.CSRF = s.auth.CSRFInput(w, r)
 }
 
 func (s *server) handleNotes(w http.ResponseWriter, r *http.Request) {
@@ -110,8 +164,14 @@ func (s *server) handleNotes(w http.ResponseWriter, r *http.Request) {
 // (database, upstream API, file paths) on a page: log it and show the status.
 func (s *server) renderError(w http.ResponseWriter, r *http.Request, status int) {
 	p := s.newPage(w, r)
-	p.Status = status
+	p.Status, p.Public = status, false
 	s.render(w, status, "error.html", p)
+}
+
+// fail logs an internal error and shows a 500.
+func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
+	log.Printf("%s %s: %v", r.Method, r.URL.Path, err)
+	s.renderError(w, r, http.StatusInternalServerError)
 }
 
 // render executes into a buffer first, so a template error becomes a clean 500
@@ -124,7 +184,14 @@ func (s *server) render(w http.ResponseWriter, status int, name string, data pag
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Vary", "Accept-Language, Cookie") // the language and the sign-in change the page
+	// A page with someone signed in is never cached: its header shows who it is.
+	if data.Public && data.User == nil && status == http.StatusOK {
+		w.Header().Set("Cache-Control", "public, max-age=60")
+	} else {
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("X-Robots-Tag", "noindex, nofollow")
+	}
 	w.WriteHeader(status)
 	w.Write(buf.Bytes()) // #nosec G104 -- the client went away; nothing to do
 }

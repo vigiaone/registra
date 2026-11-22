@@ -1,0 +1,212 @@
+[
+ {
+  "id": "117470164065829545",
+  "url": "https://bolha.us/@updates/117470164065829545",
+  "created_at": "2026-10-19T23:27:34.676Z",
+  "content": "<p class=\"md-heading md-h2\"><strong>Bolha Updates</strong></p><ul><li>Mattermost 11.11.1→12.0.0<br>mattermost.bolha.chat</li><li>Yopass 15.1.0→16.0.0<br>yopass.bolha.tools</li></ul><p class=\"md-heading md-h2\"><strong>GCN Updates</strong></p><ul><li>Mattermost 11.11.1→12.0.0<br>chat.gutocarvalho.net</li><li>Nextcloud 34.0.4→35.0.2<br>nextcloud.gutocarvalho.net</li><li>RKE2 1.35.7→1.36.5<br>kubernetes gcn (10 nós)</li><li>Rancher 2.14.3→2.15.2<br>rancher.gutocarvalho.net</li></ul>"
+ },
+ {
+  "id": "117480925292334645",
+  "url": "https://bolha.us/@updates/117480925292334645",
+  "created_at": "2026-10-21T21:04:17.956Z",
+  "content": "<p class=\"md-heading md-h2\"><strong>Bolha Security Update</strong></p><p>Saiu hoje o PHP2Shell (CVE-2026-109618 e CVE-2026-109619, CVSS 9.2): falhas no núcleo do PHP que permitem execução remota de código sem login. Atualizamos o PHP dos serviços afetados.</p><p class=\"md-heading md-h2\"><strong>Bolha Updates</strong></p><ul><li>Pixelfed (PHP 8.3 com patch Ubuntu)<br>bolha.photos</li><li>Friendica (PHP 8.4.27)<br>bolha.network</li><li>FreshRSS 1.30.1→1.30.3 (PHP 8.4.27)<br>freshrss.bolha.tools</li><li>Poste.io (PHP 8.2.35)<br>poste.bolha.io</li></ul><p class=\"md-heading md-h2\"><strong>GCN Updates</strong></p><ul><li>Nextcloud 35.0.2 (PHP 8.5.12)<br>nextcloud.gutocarvalho.net</li><li>Poste.io + Roundcube (PHP 8.2.35 / 8.4.27)<br>poste.gutocarvalho.net</li></ul><p>Detalhes: php2shell.com</p><p><a href=\"https://bolha.us/tags/bolhaverso\" class=\"mention hashtag\" rel=\"nofollow noopener\" target=\"_blank\">#<span>bolhaverso</span></a> <a href=\"https://bolha.us/tags/seguran%C3%A7a\" class=\"mention hashtag\" rel=\"nofollow noopener\" target=\"_blank\">#<span>segurança</span></a> <a href=\"https://bolha.us/tags/php\" class=\"mention hashtag\" rel=\"nofollow noopener\" target=\"_blank\">#<span>php</span></a></p>"
+ },
+ {
+  "id": "117482129850225366",
+  "url": "https://bolha.us/@updates/117482129850225366",
+  "created_at": "2026-10-22T02:10:38.050Z",
+  "content": "<p class=\"md-heading md-h2\"><strong>Bolha Updates</strong></p><ul><li>Pixelfed 0.14.1→0.15.2 (PHP 8.4.27)<br>bolha.photos</li></ul>"
+ },
+ {
+  "id": "117512991957118860",
+  "url": "https://bolha.us/@updates/117512991957118860",
+  "created_at": "2026-10-27T12:59:16.426Z",
+  "content": "<p class=\"md-heading md-h2\"><strong>Bolha Updates</strong></p><ul><li>PeerTube 8.3.1→8.3.2<br>bolha.tube</li></ul><p class=\"md-heading md-h2\"><strong>GCN Updates</strong></p><ul><li>PeerTube 8.3.1→8.3.2<br>peertube.gutocarvalho.net</li></ul><p>Atualização de segurança: corrige uma falha crítica no processamento de imagens (sharp, execução remota de código via SVG) e uma falha de federação.</p>"
+ },
+ {
+  "id": "117513076720621760",
+  "url": "https://bolha.us/@updates/117513076720621760",
+  "created_at": "2026-10-27T13:20:49.819Z",
+  "content": "<p class=\"md-heading md-h2\"><strong>GCN Updates</strong></p><ul><li>GitLab 19.4.2→19.4.3<br>gitlab.gutocarvalho.net</li></ul><p>Atualização de segurança: corrige a CVE-2026-110264 (CVSS 10.0), falha no compilador de expressões regulares que permitia execução remota de código no servidor sem autenticação, e outras 11 falhas.</p>"
+ },
+ {
+  "id": "117513154443140639",
+  "url": "https://bolha.us/@updates/117513154443140639",
+  "created_at": "2026-10-27T13:40:35.768Z",
+  "content": "<p class=\"md-heading md-h2\"><strong>GCN Updates</strong></p><ul><li>GitLab 19.4.3→19.5.1<br>gitlab.gutocarvalho.net</li></ul>"
+ },
+ {
+  "id": "117514163405580129",
+  "url": "https://bolha.us/@updates/117514163405580129",
+  "created_at": "2026-10-27T17:57:11.318Z",
+  "content": "<p class=\"md-heading md-h2\"><strong>Bolha Updates</strong></p><ul><li>Anubis 1.28.1→1.28.2<ul><li>todos os sites bolha.*</li></ul></li><li>Lemmy 0.19.20→0.19.21<ul><li>bolha.forum</li></ul></li><li>Penpot 2.18.4→2.18.5<ul><li>penpot.bolha.in</li></ul></li><li>Endurain 0.20.0→0.20.2<ul><li>endurain.bolha.tools</li></ul></li><li>Relay 0.3.129→0.3.131<ul><li>relay.bolha.us</li></ul></li><li>Yopass 16.0.0→16.0.1<ul><li>yopass.bolha.tools</li></ul></li><li>HermitStash 1.15.9→1.15.10<ul><li>hermitstash.bolha.tools</li></ul></li><li>Jitsi stable-11248→11248-2<ul><li>bolha.video</li></ul></li><li>Uptime Kuma 2.5.7→2.5.8<ul><li>status.bolha.us</li></ul></li></ul><p class=\"md-heading md-h2\"><strong>GCN Updates</strong></p><ul><li>DocuSeal 3.3.2→3.3.4<ul><li>docuseal.gutocarvalho.net</li></ul></li><li>Anubis 1.28.1→1.28.2<ul><li>sites gutocarvalho.net e gcn.sh (nextcloud, memos, docuseal…)</li></ul></li><li>Jitsi stable-11248→11248-2<ul><li>video.gutocarvalho.net</li></ul></li></ul>"
+ },
+ {
+  "id": "117524899953793062",
+  "url": "https://bolha.us/@updates/117524899953793062",
+  "created_at": "2026-10-29T15:27:38.032Z",
+  "content": "<p class=\"md-heading md-h2\"><strong>Bolha Updates</strong></p><ul><li>Mastodon 4.7.3→4.7.4<br>bolha.us e jornalismo.social</li></ul><p>Atualização de segurança: corrige uma falha na verificação de identificadores do ActivityPub (GHSA-288h-6j8h-6x5j). Também passa a mandar um e-mail de confirmação para quem entra depois de muito tempo inativo, e traz correções em timelines de hashtag. As customizações da bolha (markdown, posts só-locais, posts que expiram) seguem iguais.</p>"
+ },
+ {
+  "id": "117526443383207016",
+  "url": "https://bolha.us/@updates/117526443383207016",
+  "created_at": "2026-10-29T22:00:08.895Z",
+  "content": "<p class=\"md-heading md-h2\"><strong>Bolha Updates</strong></p><ul><li>Forgejo 16.0.5→17.0.1<ul><li><a href=\"https://bolha.dev\" rel=\"nofollow noopener\" translate=\"no\" target=\"_blank\"><span class=\"invisible\">https://</span><span class=\"\">bolha.dev</span><span class=\"invisible\"></span></a></li></ul></li><li>Ejabberd 26.07→26.09<ul><li><a href=\"https://bolha.im\" rel=\"nofollow noopener\" translate=\"no\" target=\"_blank\"><span class=\"invisible\">https://</span><span class=\"\">bolha.im</span><span class=\"invisible\"></span></a> (corrige falha crítica de segurança)</li></ul></li><li>Owncast 0.2.5→0.3.0<ul><li><a href=\"https://bolha.stream\" rel=\"nofollow noopener\" translate=\"no\" target=\"_blank\"><span class=\"invisible\">https://</span><span class=\"\">bolha.stream</span><span class=\"invisible\"></span></a></li></ul></li><li>Psono 7.4.4→7.5.5<ul><li>Gerenciador de senhas Admins Bolha</li></ul></li><li>Poste.io 2.5.20→2.5.21<ul><li><a href=\"https://mail.bolha.io\" rel=\"nofollow noopener\" translate=\"no\" target=\"_blank\"><span class=\"invisible\">https://</span><span class=\"\">mail.bolha.io</span><span class=\"invisible\"></span></a></li></ul></li><li>BunkerWeb 1.6.15→1.6.17<ul><li>WAF de todos os serviços</li></ul></li><li>CrowdSec 1.6.5→1.8.2<ul><li>Componente WAF integrado ao Bunkerweb</li></ul></li><li>Anubis →1.28.2<ul><li>No bolha.dev e bolha.tube</li></ul></li></ul><p>Busca do Mastodon migrou do Elasticsearch 7 para o OpenSearch 2.19 bolha.us e jornalismo.social (reindexando o que entrou desde 20/10)</p><p class=\"md-heading md-h2\"><strong>GCN Updates</strong></p><ul><li>GitLab 19.5.1→19.5.3<ul><li>gitlab.gutocarvalho.net</li></ul></li><li>Psono 7.4.4→7.5.5<ul><li>Gerenciador de senhas GCN</li></ul></li><li>poste.io 2.5.20→2.5.21<ul><li>Caixas postais de correio</li></ul></li><li>WGDashboard 4.3.3→4.3.4<ul><li>Interface web para wireguard</li></ul></li></ul>"
+ },
+ {
+  "id": "117531834970508938",
+  "url": "https://bolha.us/@updates/117531834970508938",
+  "created_at": "2026-10-30T20:51:17.946Z",
+  "content": "<p># Bolha Updates</p><p>- Elk 0.17.3→1.0.1<br />  - <a href=\"https://elk.bolha.us\" target=\"_blank\" rel=\"nofollow noopener\" translate=\"no\"><span class=\"invisible\">https://</span><span class=\"\">elk.bolha.us</span><span class=\"invisible\"></span></a><br />- Elk 2025→1.0.1<br />  - <a href=\"https://elk.jornalismo.social\" target=\"_blank\" rel=\"nofollow noopener\" translate=\"no\"><span class=\"invisible\">https://</span><span class=\"\">elk.jornalismo.social</span><span class=\"invisible\"></span></a><br />- Phanpy 2026.01→2026.10<br />  - <a href=\"https://phanpy.bolha.us\" target=\"_blank\" rel=\"nofollow noopener\" translate=\"no\"><span class=\"invisible\">https://</span><span class=\"\">phanpy.bolha.us</span><span class=\"invisible\"></span></a><br />- Phanpy 2025.01→2026.10<br />  - <a href=\"https://phanpy.jornalismo.social\" target=\"_blank\" rel=\"nofollow noopener\" translate=\"no\"><span class=\"invisible\">https://</span><span class=\"\">phanpy.jornalismo.social</span><span class=\"invisible\"></span></a></p><p>O Elk agora usa como base a imagem oficial do projeto, com o Node atualizado.</p><p>O Phanpy ganhou imagem própria com atualização semanal, em <a href=\"https://gitlab.gutocarvalho.net/open/custom/phanpy\" target=\"_blank\" rel=\"nofollow noopener\" translate=\"no\"><span class=\"invisible\">https://</span><span class=\"ellipsis\">gitlab.gutocarvalho.net/open/c</span><span class=\"invisible\">ustom/phanpy</span></a></p><p>Se o Elk abrir só com o logo, recarregue a página com Ctrl+Shift+R (Cmd+Shift+R no Mac).</p>"
+ },
+ {
+  "id": "117532036797644610",
+  "url": "https://bolha.us/@updates/117532036797644610",
+  "created_at": "2026-10-30T21:42:37.585Z",
+  "content": "<p>## Bolha Updates</p><p>- Mattermost 12.0.0→12.0.1<br />  - mattermost.bolha.chat<br />- Plane 1.4.2→1.4.3<br />  - plane.bolha.dev<br />- Etherpad 3.3.11→3.3.12<br />  - etherpad.bolha.in<br />- draw.io 32.4.1→32.6.1<br />  - draw.bolha.in<br />- Stirling PDF 3.1.0→3.2.2<br />  - spdf.bolha.in<br />- Password Pusher 2.16.1→2.17.0<br />  - pusher.bolha.tools<br />- ConvertX 0.19.0→0.20.0<br />  - convertx.bolha.tools<br />- HermitStash 1.15.10→1.15.13<br />  - hermitstash.bolha.tools<br />- 13ft 0.3.4→0.5.0<br />  - open.bolha.tools<br />- Psono 7.5.5→7.5.6<br />  - Gerenciador de senhas Admins Bolha</p><p>## GCN Updates</p><p>- Mattermost 12.0.0→12.0.1<br />  - chat.gutocarvalho.net<br />- Password Pusher 2.16.1→2.17.0<br />  - pusher.gutocarvalho.net<br />- ntfy 2.30.0→2.35.0<br />  - notify.gutocarvalho.net<br />- ProjectSend 2.7.1→2.8.0<br />  - send.gutocarvalho.net<br />- Psono 7.5.5→7.5.6<br />  - Gerenciador de senhas</p>"
+ },
+ {
+  "id": "117533549683248195",
+  "url": "https://bolha.us/@updates/117533549683248195",
+  "created_at": "2026-10-31T04:07:22.383Z",
+  "content": "<p class=\"md-heading md-h2\"><strong>Bolha Updates</strong></p><ul><li>HedgeDoc 1.10.3→1.12.0<ul><li>notes.bolha.in</li></ul></li><li>WriteFreely 0.17.0→0.17.2<ul><li>bolha.blog</li></ul></li></ul><p class=\"md-heading md-h2\"><strong>GCN Updates</strong></p><ul><li>HedgeDoc 1.10.3→1.12.0<ul><li>notes.gutocarvalho.net</li></ul></li><li>WriteFreely 0.17.0→0.17.2<ul><li>blog.gcn.sh</li><li>blogs.gutocarvalho.net</li></ul></li></ul>"
+ },
+ {
+  "id": "117541769555095750",
+  "url": "https://bolha.us/@updates/117541769555095750",
+  "created_at": "2026-11-01T14:57:47.672Z",
+  "content": "<p class=\"md-heading md-h2\"><strong>Bolha Updates</strong></p><ul><li>BentoPDF 2.8.10→2.8.11<ul><li>bentopdf.bolha.in</li></ul></li><li>Draw.io 32.6.1→32.6.9<ul><li>draw.bolha.in</li></ul></li><li>FreshRSS 1.30.3→1.30.4<ul><li>freshrss.bolha.tools</li></ul></li><li>Psono server 7.5.6→7.5.7, fileserver 7.0.31→7.0.32<ul><li>Cofre da Bolha</li></ul></li><li>Uptime Kuma 2.5.8→2.5.9<ul><li>status.bolha.us</li></ul></li></ul><p class=\"md-heading md-h2\"><strong>GCN Updates</strong></p><ul><li>n8n 2.45.3→2.45.7<ul><li>n8n.gutocarvalho.net</li></ul></li><li>ntfy 2.35.0→2.36.0<ul><li>notify.gutocarvalho.net</li></ul></li><li>Psono server 7.5.6→7.5.7, fileserver 7.0.31→7.0.32<ul><li>Cofre da GCN</li></ul></li><li>Uptime Kuma 2.5.8→2.5.9<ul><li>status.gutocarvalho.net</li></ul></li></ul>"
+ },
+ {
+  "id": "117541928595832794",
+  "url": "https://bolha.us/@updates/117541928595832794",
+  "created_at": "2026-11-01T15:38:14.443Z",
+  "content": "<p class=\"md-heading md-h2\"><strong>Bolha + GCN Updates</strong></p><ul><li>nginx 1.30.x→1.31.8<ul><li>13 servidores atualizados, 15 instâncias</li><li>correções de segurança, linha mainline</li></ul></li><li>HTTP/3 revisado nos servidores públicos<ul><li>11 hosts com HTTP/3 ativo em IPv4 e IPv6</li><li>corrigida falha intermitente em IPv4</li><li>status, SLA e ajuda ganharam HTTP/3</li></ul></li></ul>"
+ },
+ {
+  "id": "117542051230414216",
+  "url": "https://bolha.us/@updates/117542051230414216",
+  "created_at": "2026-11-01T16:09:25.699Z",
+  "content": "<p class=\"md-heading md-h2\"><strong>Bolha Updates</strong></p><ul><li>BookWyrm 0.9.1→0.9.4<ul><li>bolha.review</li></ul></li></ul>"
+ },
+ {
+  "id": "117542520088139235",
+  "url": "https://bolha.us/@updates/117542520088139235",
+  "created_at": "2026-11-01T18:08:39.900Z",
+  "content": "<p class=\"md-heading md-h2\"><strong>Bolha + GCN Updates</strong></p><ul><li>Certbot 5.7.0→5.9.0<ul><li>11 servidores atualizados</li></ul></li></ul>"
+ },
+ {
+  "id": "117584481362868063",
+  "url": "https://bolha.us/@updates/117584481362868063",
+  "created_at": "2026-11-09T03:59:58.139Z",
+  "content": "<p class=\"md-heading md-h2\"><strong>Bolha Updates</strong></p><ul><li>draw.io 32.6.9→32.6.10<ul><li>draw.bolha.in</li></ul></li><li>Stirling PDF 3.2.2→3.3.0<ul><li>spdf.bolha.in</li></ul></li><li>Yopass 16.0.1→16.1.0<ul><li>yopass.bolha.tools</li></ul></li><li>Etherpad 3.3.12→3.3.16<ul><li>etherpad.bolha.in</li></ul></li><li>Password Pusher 2.17.0→2.17.1<ul><li>pusher.bolha.tools</li></ul></li><li>Mattermost 12.0.1→12.1.0<ul><li>mattermost.bolha.chat</li></ul></li></ul><p class=\"md-heading md-h2\"><strong>GCN Updates</strong></p><ul><li>Password Pusher 2.17.0→2.17.1<ul><li>pusher.gutocarvalho.net</li></ul></li><li>DocuSeal 3.3.4→3.3.5<ul><li>docuseal.gutocarvalho.net</li></ul></li><li>Collabora 26.04.5.2.1→26.04.6.1.1<ul><li>collabora.gutocarvalho.net</li></ul></li><li>ntfy 2.36.0→2.37.2<ul><li>notify.gutocarvalho.net</li></ul></li><li>Mattermost 12.0.1→12.1.0<ul><li>chat.gutocarvalho.net</li></ul></li><li>n8n 2.45.7→3.1.0<ul><li>n8n.gutocarvalho.net</li></ul></li></ul>"
+ },
+ {
+  "id": "117586790622377249",
+  "url": "https://bolha.us/@updates/117586790622377249",
+  "created_at": "2026-11-09T13:47:14.643Z",
+  "content": "<p class=\"md-heading md-h2\"><strong>Bolha Updates</strong></p><ul><li>Penpot 2.18.6→2.18.7<ul><li>penpot.bolha.in</li></ul></li><li>Password Pusher 2.17.1→2.17.2<ul><li>pusher.bolha.tools</li></ul></li><li>Cofre Bolha<ul><li>4.9.3→4.9.5</li></ul></li></ul><p class=\"md-heading md-h2\"><strong>GCN Updates</strong></p><ul><li>Password Pusher 2.17.1→2.17.2<ul><li>pusher.gutocarvalho.net</li></ul></li><li>Cofre GCN<ul><li>4.9.3→4.9.5</li></ul></li><li>Jitsi stable-11248-2→stable-11248-3<ul><li>video.gutocarvalho.net</li></ul></li><li>Databasus<ul><li>3.65.0→3.67.1</li></ul></li><li>GitLab Runner<ul><li>19.2.2→19.3.6</li></ul></li></ul>"
+ },
+ {
+  "id": "117589163210465839",
+  "url": "https://bolha.us/@updates/117589163210465839",
+  "created_at": "2026-11-09T23:50:37.551Z",
+  "content": "<p class=\"md-heading md-h2\"><strong>Bolha Updates</strong></p><ul><li>Vitrine de servidores MCP (novo)<ul><li>mcp.bolha.io</li></ul></li><li>MCP do draw.io: endereço novo<ul><li>mcp.bolha.io/drawio/mcp</li></ul></li></ul>"
+ },
+ {
+  "id": "117592464720555627",
+  "url": "https://bolha.us/@updates/117592464720555627",
+  "created_at": "2026-11-10T13:50:14.507Z",
+  "content": "<p class=\"md-heading md-h2\"><strong>Bolha Updates</strong></p><ul><li>Penpot 2.18.7→2.19.0<ul><li>penpot.bolha.in</li></ul></li><li>Poste.io 2.5.22→2.5.23<ul><li>mail.bolha.io</li></ul></li><li>Cofre Bolha<ul><li>7.5.7→7.5.8</li></ul></li><li>Tor (onion do bolha.us)<ul><li>0.4.9.14→0.4.9.16</li></ul></li></ul><p class=\"md-heading md-h2\"><strong>GCN Updates</strong></p><ul><li>n8n 3.1.0→3.2.0<ul><li>n8n.gutocarvalho.net</li></ul></li><li>DocuSeal 3.3.5→3.3.6<ul><li>docuseal.gutocarvalho.net</li></ul></li><li>ProjectSend 2.8.0→2.8.1<ul><li>send.gutocarvalho.net</li></ul></li><li>Poste.io 2.5.22→2.5.23<ul><li>poste.gutocarvalho.net</li></ul></li><li>Roundcube<ul><li>1.7.5→1.7.6</li></ul></li><li>Cofre GCN<ul><li>7.5.7→7.5.8</li></ul></li><li>Databasus<ul><li>3.67.1→3.67.2</li></ul></li></ul>"
+ },
+ {
+  "id": "117606632164029714",
+  "url": "https://bolha.us/@updates/117606632164029714",
+  "created_at": "2026-11-13T01:53:12.542Z",
+  "content": "<p class=\"md-heading md-h2\"><strong>Bolha Updates</strong></p><ul><li>Cofre Bolha (API/backend)<ul><li>7.5.8→7.5.9</li></ul></li><li>Poste.io 2.5.23→2.5.24<ul><li>mail.bolha.io</li></ul></li><li>Penpot 2.19.0→2.19.1<ul><li>penpot.bolha.in</li></ul></li><li>Etherpad 3.3.16→3.3.17<ul><li>etherpad.bolha.in</li></ul></li><li>Draw.io MCP 1.7.0→1.9.0<ul><li>mcp.bolha.io</li></ul></li></ul><p class=\"md-heading md-h2\"><strong>GCN Updates</strong></p><ul><li>GitLab 19.5.3→19.5.5<ul><li>gitlab.gutocarvalho.net</li></ul></li><li>Uptime Kuma 2.5.9→2.5.11<ul><li>status.gutocarvalho.net</li></ul></li><li>Cofre GCN (API/backend)<ul><li>7.5.8→7.5.9</li></ul></li><li>Poste.io 2.5.23→2.5.24<ul><li>poste.gutocarvalho.net</li></ul></li></ul>"
+ },
+ {
+  "id": "117630085501358866",
+  "url": "https://bolha.us/@updates/117630085501358866",
+  "created_at": "2026-11-17T05:17:42.075Z",
+  "content": "<p class=\"md-heading md-h2\"><strong>Bolha Updates</strong></p><ul><li>Mastodon bolha.us prod-15→prod-17<ul><li>bolha.us</li></ul></li><li>Mastodon jornalismo prod-15→prod-17<ul><li>jornalismo.social</li></ul></li><li>Penpot 2.19.1→2.19.2<ul><li>penpot.bolha.in</li></ul></li><li>Password Pusher 2.17.2→2.17.3<ul><li>pusher.bolha.tools</li></ul></li><li>Tor (onion do bolha.us)<ul><li>0.4.9.16→0.4.9.17</li></ul></li><li>Cofre Bolha<ul><li>7.5.9→7.5.11</li></ul></li></ul><p class=\"md-heading md-h2\"><strong>GCN Updates</strong></p><ul><li>Nextcloud 35.0.2→35.0.3<ul><li>nextcloud.gutocarvalho.net</li></ul></li><li>GitLab 19.5.5→19.5.6<ul><li>gitlab.gutocarvalho.net</li></ul></li><li>Password Pusher 2.17.2→2.17.3<ul><li>pusher.gutocarvalho.net</li></ul></li><li>DocuSeal 3.3.6→3.3.7<ul><li>docuseal.gutocarvalho.net</li></ul></li><li>n8n 3.2.0→3.2.2<ul><li>n8n.gutocarvalho.net</li></ul></li><li>ntfy 2.37.2→2.38.1<ul><li>notify.gutocarvalho.net</li></ul></li><li>Memos 26.11.0→26.11.1<ul><li>memos.gutocarvalho.net</li></ul></li><li>Loki<ul><li>3.7.9→3.7.10</li></ul></li><li>Databasus<ul><li>3.67.2→3.70.1</li></ul></li><li>Cofre GCN<ul><li>7.5.9→7.5.11</li></ul></li></ul><p class=\"md-heading md-h2\"><strong>Sistema</strong></p><p>Pacotes atualizados em todos os servidores e VMs (Proxmox VE 9.2.28, Docker 29.10). Agora vamos reiniciar os 4 servidores físicos, um de cada vez, para entrar o kernel corrigido da NoisyTCP. Pode haver instabilidade rápida no bolha.us, no jornalismo.social e nos demais serviços nos próximos minutos.</p><p><a href=\"https://bolha.us/tags/bolhaus\" class=\"mention hashtag\" rel=\"nofollow noopener\" target=\"_blank\">#<span>bolhaus</span></a> <a href=\"https://bolha.us/tags/manutencao\" class=\"mention hashtag\" rel=\"nofollow noopener\" target=\"_blank\">#<span>manutencao</span></a></p>"
+ },
+ {
+  "id": "117630578911206085",
+  "url": "https://bolha.us/@updates/117630578911206085",
+  "created_at": "2026-11-17T07:23:10.920Z",
+  "content": "<p class=\"md-heading md-h2\"><strong>Bolha Updates</strong></p><ul><li>Plane 1.4.3→1.5.0<ul><li>plane.bolha.dev</li></ul></li><li>Jitsi stable-11248→stable-11509<ul><li>bolha.video</li></ul></li></ul><p class=\"md-heading md-h2\"><strong>GCN Updates</strong></p><ul><li>ProjectSend 2.8.1→2.9.0<ul><li>send.gutocarvalho.net</li></ul></li><li>Jitsi stable-11248→stable-11509<ul><li>video.gutocarvalho.net</li></ul></li></ul><p><a href=\"https://bolha.us/tags/bolhaus\" class=\"mention hashtag\" rel=\"nofollow noopener\" target=\"_blank\">#<span>bolhaus</span></a> <a href=\"https://bolha.us/tags/manutencao\" class=\"mention hashtag\" rel=\"nofollow noopener\" target=\"_blank\">#<span>manutencao</span></a></p>"
+ },
+ {
+  "id": "117631812956770326",
+  "url": "https://bolha.us/@updates/117631812956770326",
+  "created_at": "2026-11-17T12:37:00.952Z",
+  "content": "<p class=\"md-heading md-h2\"><strong>Bolha Updates</strong></p><ul><li>draw.io MCP 1.9.0→1.10.0<ul><li>mcp.bolha.io/drawio</li></ul></li><li>Runner do Forgejo (Actions)<ul><li>bolha.dev</li><li>imagem ubuntu-22.04 act-20261111→act-20261115</li><li>RAM 6→12 GB</li><li>limite de 3 GB de memória por job</li></ul></li></ul><p>Hoje cedo um build pesado esgotou a memória do runner e travou a máquina. Agora cada job tem seu próprio limite: um build que passar disso falha sozinho, sem derrubar os outros.</p><p class=\"md-heading md-h2\"><strong>GCN Updates</strong></p><ul><li>n8n 3.2.2→3.3.0<ul><li>n8n.gutocarvalho.net</li></ul></li><li>Alert bridge<ul><li>Python 3.13→3.15</li></ul></li></ul>"
+ },
+ {
+  "id": "117639894782702724",
+  "url": "https://bolha.us/@updates/117639894782702724",
+  "created_at": "2026-11-18T22:52:19.825Z",
+  "content": "<p class=\"md-heading md-h2\"><strong>Bolha Updates</strong></p><ul><li>Forgejo 17.0.1→17.0.2 (correções de segurança)<ul><li>bolha.dev</li></ul></li></ul>"
+ },
+ {
+  "id": "117642926752195250",
+  "url": "https://bolha.us/@updates/117642926752195250",
+  "created_at": "2026-11-19T11:43:24.010Z",
+  "content": "<p class=\"md-heading md-h2\"><strong>Bolha Updates</strong></p><ul><li>Correio (poste.io) 2.5.24→2.5.25<ul><li>correio.bolha.io</li></ul></li></ul><p class=\"md-heading md-h2\"><strong>GCN Updates</strong></p><ul><li>Correio (poste.io) 2.5.24→2.5.25<ul><li>correio.gutocarvalho.net</li></ul></li></ul><p>A versão nova roda em Debian 13 e já traz o NGINX 1.30.7, sem as falhas do nginx2root. De quebra, fecha a enumeração de contas via SMTP AUTH.</p><p>Os servidores também mudaram de nome: poste.bolha.io e poste.gutocarvalho.net agora são correio.bolha.io e correio.gutocarvalho.net. Os endereços de IMAP e SMTP continuam os mesmos, nada muda para quem usa.</p>"
+ },
+ {
+  "id": "117643321345597557",
+  "url": "https://bolha.us/@updates/117643321345597557",
+  "created_at": "2026-11-19T13:23:45.024Z",
+  "content": "<p class=\"md-heading md-h2\"><strong>Bolha Updates</strong></p><ul><li>Stirling PDF 3.3.0→3.4.0<ul><li>spdf.bolha.in</li></ul></li><li>Yopass 16.1.0→16.2.0<ul><li>yopass.bolha.tools</li></ul></li><li>Penpot 2.19.2→2.19.3<ul><li>penpot.bolha.in</li></ul></li><li>Password Pusher 2.17.3→2.17.4<ul><li>pusher.bolha.tools</li></ul></li></ul><p class=\"md-heading md-h2\"><strong>GCN Updates</strong></p><ul><li>Password Pusher 2.17.3→2.17.4<ul><li>pusher.gutocarvalho.net</li></ul></li></ul>"
+ },
+ {
+  "id": "117643946943175062",
+  "url": "https://bolha.us/@updates/117643946943175062",
+  "created_at": "2026-11-19T16:02:50.886Z",
+  "content": "<p class=\"md-heading md-h2\"><strong>Bolha Updates</strong></p><ul><li>Mastodon 4.7.5→4.7.6<ul><li>bolha.us</li></ul></li><li>Mastodon 4.7.5→4.7.6<ul><li>jornalismo.social</li></ul></li></ul><p>Esse update traz o Ruby 4.0.10, que nos protege das CVEs críticas do Ruby divulgadas hoje, além de correções de autenticação e atualizações de dependências (Rails, Puma, omniauth, sanitize).</p>"
+ },
+ {
+  "id": "117644017639213678",
+  "url": "https://bolha.us/@updates/117644017639213678",
+  "created_at": "2026-11-19T16:20:49.635Z",
+  "content": "<p class=\"md-heading md-h2\"><strong>Bolha Security Update</strong></p><p>Saiu hoje uma nova rodada de correções do PHP (8.3.37, 8.4.28 e 8.5.13): 17 falhas, 7 críticas, algumas com risco de execução remota de código. Não há relato de exploração ativa.</p><p class=\"md-heading md-h2\"><strong>Bolha Updates</strong></p><ul><li>Pixelfed (PHP 8.5.12→8.5.13)<ul><li>bolha.photos</li></ul></li><li>Friendica (mitigação até sair a imagem corrigida)<ul><li>bolha.network</li></ul></li><li>Castopod (mitigação até sair a imagem corrigida)<ul><li>bolha.studio</li></ul></li></ul><p class=\"md-heading md-h2\"><strong>GCN Updates</strong></p><ul><li>Nextcloud (mitigação até sair a imagem corrigida)<ul><li>nextcloud.gutocarvalho.net</li></ul></li><li>ProjectSend (mitigação até sair a imagem corrigida)<ul><li>send.gutocarvalho.net</li></ul></li></ul><p>Aguardando os projetos: Poste.io, Roundcube e FreshRSS. Atualizamos assim que as imagens corrigidas saírem.</p><p><a href=\"https://bolha.us/tags/bolhaverso\" class=\"mention hashtag\" rel=\"nofollow noopener\" target=\"_blank\">#<span>bolhaverso</span></a> <a href=\"https://bolha.us/tags/seguran%C3%A7a\" class=\"mention hashtag\" rel=\"nofollow noopener\" target=\"_blank\">#<span>segurança</span></a> <a href=\"https://bolha.us/tags/php\" class=\"mention hashtag\" rel=\"nofollow noopener\" target=\"_blank\">#<span>php</span></a></p>"
+ },
+ {
+  "id": "117645354392777512",
+  "url": "https://bolha.us/@updates/117645354392777512",
+  "created_at": "2026-11-19T22:00:46.866Z",
+  "content": "<p class=\"md-heading md-h2\"><strong>Bolha Updates</strong></p><ul><li>Poste.io 2.5.25→2.5.26<ul><li>correio.bolha.io</li></ul></li><li>Leaf 6.3.2→6.3.4<ul><li>leaf.bolha.in</li></ul></li><li>BentoPDF 2.8.11→2.8.12<ul><li>bentopdf.bolha.in</li></ul></li></ul><p class=\"md-heading md-h2\"><strong>GCN Updates</strong></p><ul><li>GitLab 19.5.6→19.6.0<ul><li>gitlab.gutocarvalho.net</li></ul></li><li>Poste.io 2.5.25→2.5.26<ul><li>correio.gutocarvalho.net</li></ul></li><li>DocuSeal 3.3.7→3.3.8<ul><li>docuseal.gutocarvalho.net</li></ul></li></ul><p><a href=\"https://bolha.us/tags/bolhaus\" class=\"mention hashtag\" rel=\"nofollow noopener\" target=\"_blank\">#<span>bolhaus</span></a> <a href=\"https://bolha.us/tags/manutencao\" class=\"mention hashtag\" rel=\"nofollow noopener\" target=\"_blank\">#<span>manutencao</span></a></p>"
+ },
+ {
+  "id": "117649561785983787",
+  "url": "https://bolha.us/@updates/117649561785983787",
+  "created_at": "2026-11-20T15:50:46.576Z",
+  "content": "<p class=\"md-heading md-h2\"><strong>Bolha Updates</strong></p><ul><li>Etherpad 3.3.19→3.3.20<ul><li>etherpad.bolha.in</li></ul></li><li>Etherpad do Jitsi 3.3.19→3.3.20<ul><li>bolha.video</li></ul></li></ul><p class=\"md-heading md-h2\"><strong>GCN Updates</strong></p><ul><li>GitLab 19.6.0→19.6.1<ul><li>gitlab.gutocarvalho.net</li></ul></li><li>GitLab Runner<ul><li>19.x→19.6.0</li></ul></li><li>Etherpad do Jitsi 3.3.19→3.3.20<ul><li>video.gutocarvalho.net</li></ul></li></ul>"
+ },
+ {
+  "id": "117650289410108137",
+  "url": "https://bolha.us/@updates/117650289410108137",
+  "created_at": "2026-11-20T18:55:49.242Z",
+  "content": "<p class=\"md-heading md-h2\"><strong>GCN Updates</strong></p><ul><li>Collabora (Nextcloud) 26.04.6.1.1→26.04.6.2.1<ul><li>collabora.gutocarvalho.net</li></ul></li></ul>"
+ },
+ {
+  "id": "117660282583623512",
+  "url": "https://bolha.us/@atualizacoes/117660282583623512",
+  "created_at": "2026-11-22T13:17:12.961Z",
+  "content": "<p class=\"md-heading md-h2\"><strong>Bolha Updates</strong></p><ul><li>Stirling PDF 3.4.0→3.5.0<ul><li>spdf.bolha.in</li></ul></li><li>Jitsi stable-11509→stable-11509-1<ul><li>bolha.video</li></ul></li><li>Etherpad (Jitsi) 3.3.20→3.3.21<ul><li>bolha.video</li></ul></li><li>Cofre Bolha (web UI)<ul><li>4.9.7→4.9.8</li></ul></li></ul><p class=\"md-heading md-h2\"><strong>GCN Updates</strong></p><ul><li>Jitsi stable-11509→stable-11509-1<ul><li>video.gutocarvalho.net</li></ul></li><li>Etherpad (Jitsi) 3.3.20→3.3.21<ul><li>video.gutocarvalho.net</li></ul></li><li>Cofre GCN (web UI)<ul><li>4.9.7→4.9.8</li></ul></li></ul>"
+ },
+ {
+  "id": "117660917639739782",
+  "url": "https://bolha.us/@atualizacoes/117660917639739782",
+  "created_at": "2026-11-22T15:58:43.154Z",
+  "content": "<p class=\"md-heading md-h2\"><strong>Bolha Updates</strong></p><ul><li>Cofre Bolha (API/backend)<ul><li>7.5.11→7.5.12</li></ul></li></ul><p class=\"md-heading md-h2\"><strong>GCN Updates</strong></p><ul><li>Cofre GCN (API/backend)<ul><li>7.5.11→7.5.12</li></ul></li><li>Memos 26.11.1→26.11.2<ul><li>memos.gutocarvalho.net</li></ul></li></ul>"
+ },
+ {
+  "id": "117661044170965781",
+  "url": "https://bolha.us/@atualizacoes/117661044170965781",
+  "created_at": "2026-11-22T16:30:53.867Z",
+  "content": "<p class=\"md-heading md-h2\"><strong>Bolha Updates</strong></p><ul><li>BookWyrm 0.9.4→0.9.5<ul><li>bolha.review</li></ul></li><li>HermitStash 1.16.1→1.16.2<ul><li>hermitstash.bolha.tools</li></ul></li></ul>"
+ }
+]
