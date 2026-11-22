@@ -384,11 +384,31 @@ func (s *server) handlePublish(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	st, err := s.masto.post(ctx, text, rd.ID)
+	// A retry of an interrupted post first looks for it on the account: the first attempt
+	// may have gone out, and Mastodon keeps the idempotency key for an hour only.
+	var st status
+	found := false
+	if locked.Status == statusPublishing {
+		if st, found, err = s.masto.findPosted(ctx, s.link(rd.ID)); err != nil {
+			log.Printf("round %s: looking for an earlier post: %v", rd.ID, err)
+			s.st.postUncertain(ctx, rd.ID, "could not check the account for an earlier post")
+			http.Redirect(w, r, "/drafts/"+rd.ID+"?m=post_failed", http.StatusSeeOther)
+			return
+		}
+	}
+	if !found {
+		st, err = s.masto.post(ctx, text, rd.ID)
+	}
 	if err != nil {
 		log.Printf("round %s: post failed: %v", rd.ID, err)
-		if e := s.st.postFailed(ctx, rd.ID, err.Error()); e != nil {
-			log.Printf("round %s: %v", rd.ID, e)
+		var refused errRefused
+		if errors.As(err, &refused) {
+			err = s.st.postFailed(ctx, rd.ID, err.Error()) // nothing went out: editable again
+		} else {
+			err = s.st.postUncertain(ctx, rd.ID, err.Error()) // it may have gone out: stays locked
+		}
+		if err != nil {
+			log.Printf("round %s: %v", rd.ID, err)
 		}
 		http.Redirect(w, r, "/drafts/"+rd.ID+"?m=post_failed", http.StatusSeeOther)
 		return

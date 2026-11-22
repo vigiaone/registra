@@ -41,7 +41,7 @@
 {{/* One item of a round. Call with (dict "It" <item> "T" $.T "Lang" $.Lang "Link" true). */}}
 {{define "item"}}<div class="item fam-{{.It.Family}}">
   <div class="it-main">
-    <span class="it-name">{{if .Link}}<a href="/apps/{{.It.App}}">{{.It.Name}}</a>{{else}}{{.It.Name}}{{end}}{{if .It.Component}} <small>({{.It.Component}})</small>{{end}}</span>
+    <span class="it-name">{{if and .Link (not .It.Raw)}}<a href="/apps/{{.It.App}}">{{.It.Name}}</a>{{else}}{{.It.Name}}{{end}}{{if .It.Component}} <small>({{.It.Component}})</small>{{end}}</span>
     <div class="it-meta">
       <span class="pill fam fam-{{.It.Family}}">{{index .T (printf "fam_%s" .It.Family)}}</span>
       {{if .It.Level}}<span class="pill{{if eq .It.Level "major"}} warn{{else if eq .It.Level "minor"}} info{{end}}">{{index .T (printf "level_%s" .It.Level)}}</span>{{end}}

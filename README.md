@@ -75,10 +75,14 @@ and timelines):
 - drafts, interrupted posts and discarded rounds never appear on a public page or feed;
 - the API refuses a request without a token, a browser session, a bad token, unknown fields
   and a post over the instance's limit; a token never publishes or opens a page;
-- publishing: CSRF from another site refused, a stale preview posts nothing, the post is sent
-  once (a second click and a retry after a failure never post twice), viewers cannot publish,
-  posting off publishes to the site only;
-- the import reads the 35 real posts in their four HTML shapes, is idempotent and never posts;
+- publishing: CSRF from another site refused, a stale preview posts nothing, a second click
+  does not post again; a refusal (4xx) makes the round editable again, while a timeout or 5xx
+  keeps it locked and the retry first looks for the round's link on the account (so an answer
+  lost after the post went out does not post twice); viewers cannot publish; posting off
+  publishes to the site only;
+- the import reads the 35 real posts in their four HTML shapes, marks rounds whose note talks
+  about a flaw as security fixes, keeps unparsed lines out of the apps list, is idempotent and
+  never posts;
 - the template's rules: security headers everywhere, nothing inline, both languages, panics
   contained, the healthcheck, config validation.
 
@@ -99,7 +103,9 @@ whoever wrote it. Here the data is structured and the post is generated from it.
 1. At the end of an upgrade, the agent sends the round to `POST /api/drafts` with a draft
    token. It is checked and stored as a draft ([decision 0003](docs/decisions/0003-draft-tokens-and-publishing.md)).
 2. An editor opens `/drafts/<id>`, edits if needed, and publishes. The round is locked, read
-   again, compared with the preview's hash and posted with the round id as idempotency key.
+   again, compared with the preview's hash and posted with the round id as idempotency key. If
+   the answer is lost, the round stays locked and the retry looks for its link on the account
+   before posting.
 3. The public pages and feeds read only published rounds from SQLite
    ([decision 0002](docs/decisions/0002-sqlite-rounds.md)).
 
@@ -112,6 +118,7 @@ cp .env.example .env    # fill in the secret, the Mastodon app and (later) the a
 docker compose up -d
 docker exec -it updates /updates token add claude --days 365
 docker exec -it updates /updates import-mastodon -dry-run   # then without -dry-run
+docker exec -it updates /updates security <round-id> <app> on   # an imported fix that did not say so
 ```
 
 It listens on 127.0.0.1:8080; put it behind your reverse proxy with HTTPS. Data (SQLite and the

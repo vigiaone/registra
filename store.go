@@ -333,7 +333,14 @@ func (s *store) posted(ctx context.Context, id, by, mid, murl string, at time.Ti
 		`status = 'published', published_by = ?, published_at = ?, mastodon_id = ?, mastodon_url = ?`, by, unix(at), mid, murl)
 }
 
-// postFailed puts the round back as a draft with the reason, for the editors to see.
+// postUncertain keeps the round locked as "publishing" with the reason: the post may have
+// gone out, so it cannot go back to being edited. A retry first looks for it on the account.
+func (s *store) postUncertain(ctx context.Context, id, reason string) error {
+	return s.transition(ctx, id, []string{statusPublishing}, `last_error = ?`, reason)
+}
+
+// postFailed puts the round back as a draft with the reason, for the editors to see. Only
+// when nothing went out: a refusal, or the round changed before posting.
 func (s *store) postFailed(ctx context.Context, id, reason string) error {
 	return s.transition(ctx, id, []string{statusPublishing}, `status = 'draft', last_error = ?`, reason)
 }
@@ -367,7 +374,7 @@ func (s *store) appHistory(ctx context.Context, app string) ([]appVersion, error
 	rows, err := s.db.QueryContext(ctx, `SELECT `+roundCols+`, i.app, i.name, i.component, i.family, i.from_v, i.to_v,
 		i.level, i.security, i.note, i.note_en, i.url, i.upstream, i.raw
 		FROM items i JOIN rounds r ON r.id = i.round_id
-		WHERE r.status = 'published' AND i.app = ? ORDER BY r.published_at DESC, r.id DESC, i.pos`, app)
+		WHERE r.status = 'published' AND i.raw = 0 AND i.app = ? ORDER BY r.published_at DESC, r.id DESC, i.pos`, app)
 	if err != nil {
 		return nil, err
 	}
@@ -401,8 +408,8 @@ func (s *store) apps(ctx context.Context) ([]appSummary, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT i.app, i.name, i.to_v, i.family, r.published_at, c.n
 		FROM items i JOIN rounds r ON r.id = i.round_id
 		JOIN (SELECT i2.app, COUNT(*) n, MAX(r2.published_at) last FROM items i2 JOIN rounds r2 ON r2.id = i2.round_id
-		      WHERE r2.status = 'published' GROUP BY i2.app) c ON c.app = i.app AND c.last = r.published_at
-		WHERE r.status = 'published' GROUP BY i.app ORDER BY i.app`)
+		      WHERE r2.status = 'published' AND i2.raw = 0 GROUP BY i2.app) c ON c.app = i.app AND c.last = r.published_at
+		WHERE r.status = 'published' AND i.raw = 0 GROUP BY i.app ORDER BY i.app`)
 	if err != nil {
 		return nil, err
 	}
@@ -431,4 +438,14 @@ func (s *store) stats(ctx context.Context, now time.Time) (stats, error) {
 		(SELECT COUNT(*) FROM rounds WHERE status = 'published')`,
 		now.Add(-7*24*time.Hour).Unix(), now.Add(-30*24*time.Hour).Unix()).Scan(&st.Week, &st.Security, &st.Rounds)
 	return st, err
+}
+
+// setSecurity corrects the security mark of one app's items in a published round (an
+// imported post that did not say it). Nothing is posted; only the site changes.
+func (s *store) setSecurity(ctx context.Context, id, app string, on bool) (int64, error) {
+	res, err := s.db.ExecContext(ctx, `UPDATE items SET security = ? WHERE round_id = ? AND app = ?`, on, id, app)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
 }

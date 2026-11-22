@@ -31,6 +31,12 @@ type status struct {
 	Content   string    `json:"content"`
 }
 
+// errRefused: Mastodon answered with a 4xx, so the post was certainly not made. Any other
+// failure (timeout, 5xx, a broken answer) may hide a post that went out.
+type errRefused struct{ code int }
+
+func (e errRefused) Error() string { return fmt.Sprintf("mastodon refused the post (%d)", e.code) }
+
 // post publishes text. key is the round's id: Mastodon keeps an idempotency key for an hour,
 // so retrying an interrupted post returns the first one instead of posting twice.
 func (m *mastodon) post(ctx context.Context, text, key string) (status, error) {
@@ -57,6 +63,9 @@ func (m *mastodon) post(ctx context.Context, text, key string) (status, error) {
 	}
 	defer res.Body.Close()
 	body, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
+	if res.StatusCode >= 400 && res.StatusCode < 500 && res.StatusCode != http.StatusRequestTimeout {
+		return st, errRefused{res.StatusCode}
+	}
 	if res.StatusCode != http.StatusOK {
 		return st, fmt.Errorf("mastodon answered %d", res.StatusCode)
 	}
@@ -64,6 +73,35 @@ func (m *mastodon) post(ctx context.Context, text, key string) (status, error) {
 		return st, errors.New("mastodon answered something unusable")
 	}
 	return st, nil
+}
+
+// findPosted looks for a post of the official account that carries link (the round's page),
+// among its latest 40: after an uncertain failure, the post may have gone out.
+func (m *mastodon) findPosted(ctx context.Context, link string) (status, bool, error) {
+	var none status
+	if !m.enabled() || link == "" {
+		return none, false, nil
+	}
+	var me struct {
+		ID string `json:"id"`
+	}
+	if err := m.getJSONAuth(ctx, "/api/v1/accounts/verify_credentials", &me); err != nil {
+		return none, false, err
+	}
+	var sts []status
+	if err := m.getJSONAuth(ctx, "/api/v1/accounts/"+url.PathEscape(me.ID)+"/statuses?limit=40&exclude_replies=true&exclude_reblogs=true", &sts); err != nil {
+		return none, false, err
+	}
+	for _, s := range sts {
+		if strings.Contains(s.Content, link) {
+			return s, true, nil
+		}
+	}
+	return none, false, nil
+}
+
+func (m *mastodon) getJSONAuth(ctx context.Context, path string, v any) error {
+	return m.getJSONWith(ctx, path, v, "Bearer "+m.token)
 }
 
 // timeline reads every public post of an account, newest first, without replies and boosts.
@@ -101,9 +139,16 @@ func (m *mastodon) timeline(ctx context.Context, acct string) ([]status, error) 
 }
 
 func (m *mastodon) getJSON(ctx context.Context, path string, v any) error {
+	return m.getJSONWith(ctx, path, v, "")
+}
+
+func (m *mastodon) getJSONWith(ctx context.Context, path string, v any, authz string) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, m.instance+path, nil)
 	if err != nil {
 		return err
+	}
+	if authz != "" {
+		req.Header.Set("Authorization", authz)
 	}
 	res, err := m.client.Do(req) // #nosec G704 -- the instance comes from the app's own config
 	if err != nil {

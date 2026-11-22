@@ -20,7 +20,9 @@ when there is no `Authorization` header, without a CSRF check.
   editor, others viewer) and CSRF. No token reaches them.
 - Publishing posts exactly what the person saw: the form carries the SHA-256 of the previewed
   text, checked again after the round is locked as `publishing`. The post uses the round id as
-  Mastodon's `Idempotency-Key`, so a retry never posts twice.
+  Mastodon's `Idempotency-Key` (kept for an hour). A 4xx means nothing went out: the round is a
+  draft again. Anything else may hide a post, so the round stays locked and the retry first
+  looks for the round's link among the account's latest posts.
 - Everything that goes into the post is validated: single-line fields, a narrow character set
   for names (no `@`, `#` or Markdown), versions and hosts by pattern, https for links, and the
   vaults never get an address.

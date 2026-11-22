@@ -27,7 +27,10 @@ type fakeMastodon struct {
 	role     string
 	posts    []url.Values
 	keys     []string
-	fail     bool
+	fail     bool // answer 500 without posting
+	refuse   bool // answer 422 without posting
+	lose     bool // post, then answer 502 (the answer is lost)
+	forget   bool // no idempotency memory (the key expired)
 	timeline []status
 	srv      *httptest.Server
 }
@@ -46,6 +49,10 @@ func newFakeMastodon(t *testing.T) *fakeMastodon {
 	mux.HandleFunc("GET /api/v1/accounts/verify_credentials", func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
+		if r.Header.Get("Authorization") == "Bearer official-token" {
+			json.NewEncoder(w).Encode(map[string]string{"id": "official", "acct": "atualizacoes"})
+			return
+		}
 		json.NewEncoder(w).Encode(map[string]any{"acct": "ana", "role": map[string]string{"name": f.role}})
 	})
 	mux.HandleFunc("POST /oauth/revoke", func(http.ResponseWriter, *http.Request) {})
@@ -60,16 +67,24 @@ func newFakeMastodon(t *testing.T) *fakeMastodon {
 			w.WriteHeader(http.StatusInternalServerError)
 			return
 		}
+		if f.refuse {
+			w.WriteHeader(http.StatusUnprocessableEntity)
+			return
+		}
 		r.ParseForm()
 		key := r.Header.Get("Idempotency-Key")
 		for i, k := range f.keys { // like Mastodon: the same key returns the same post
-			if k == key {
+			if k == key && !f.forget {
 				json.NewEncoder(w).Encode(map[string]string{"id": fmt.Sprint(100 + i), "url": fmt.Sprintf("https://bolha.test/@atualizacoes/%d", 100+i)})
 				return
 			}
 		}
 		f.posts, f.keys = append(f.posts, r.Form), append(f.keys, key)
 		n := 100 + len(f.posts) - 1
+		if f.lose {
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
 		json.NewEncoder(w).Encode(map[string]string{"id": fmt.Sprint(n), "url": fmt.Sprintf("https://bolha.test/@atualizacoes/%d", n)})
 	})
 	mux.HandleFunc("GET /api/v1/accounts/lookup", func(w http.ResponseWriter, r *http.Request) {
@@ -78,6 +93,15 @@ func newFakeMastodon(t *testing.T) *fakeMastodon {
 	mux.HandleFunc("GET /api/v1/accounts/{id}/statuses", func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
+		if r.PathValue("id") == "official" { // the official account's own posts, newest first
+			out := []status{}
+			for i := len(f.posts) - 1; i >= 0; i-- {
+				out = append(out, status{ID: fmt.Sprint(100 + i), URL: fmt.Sprintf("https://bolha.test/@atualizacoes/%d", 100+i),
+					Content: "<p>" + strings.ReplaceAll(f.posts[i].Get("status"), "\n", "<br>") + "</p>"})
+			}
+			json.NewEncoder(w).Encode(out)
+			return
+		}
 		if r.PathValue("id") != "acct-updates" || r.URL.Query().Get("max_id") != "" {
 			w.Write([]byte("[]"))
 			return
@@ -651,27 +675,69 @@ func TestPostingOffAndSiteOnly(t *testing.T) {
 	}
 }
 
+func (f *fixture) publish(id, hash, csrf string, c, cc *http.Cookie) *httptest.ResponseRecorder {
+	return f.post("/drafts/"+id+"/publish", url.Values{"hash": {hash}, "mode": {"mastodon"}, "csrf": {csrf}}, "same-origin", c, cc)
+}
+
+// A 5xx without a post: the round stays locked (it may have gone out), and the retry finds
+// nothing on the account and posts once.
 func TestFailedPostCanBeRetried(t *testing.T) {
 	f := newFixture(t, true)
 	d := f.draft(today[0])
 	c := f.login("Magos")
 	hash, csrf, cc := f.draftForm(d.ID, c)
 	f.masto.fail = true
-	w := f.post("/drafts/"+d.ID+"/publish", url.Values{"hash": {hash}, "mode": {"mastodon"}, "csrf": {csrf}}, "same-origin", c, cc)
+	w := f.publish(d.ID, hash, csrf, c, cc)
 	if w.Code != 303 || !strings.Contains(w.Header().Get("Location"), "post_failed") {
 		t.Fatalf("failed post: %d %q", w.Code, w.Header().Get("Location"))
 	}
 	rd, _ := f.s.st.get(context.Background(), d.ID)
-	if rd.Status != statusDraft || rd.LastError == "" {
-		t.Fatalf("after failure: %+v", rd)
+	if rd.Status != statusPublishing || rd.LastError == "" {
+		t.Fatalf("after an uncertain failure: %+v", rd)
 	}
-	if body := f.get("/r/" + d.ID).Code; body != 404 {
+	if f.get("/r/"+d.ID).Code != 404 {
 		t.Error("failed round is public")
 	}
+	if w := f.post("/drafts/"+d.ID, url.Values{"csrf": {csrf}, "rows": {"1"}, "app_0": {"x"}, "name_0": {"X"}, "family_0": {"gcn"}, "from_0": {"1"}, "to_0": {"2"}}, "same-origin", c, cc); w.Code != 409 {
+		t.Errorf("edit of a locked round: %d", w.Code)
+	}
 	f.masto.fail = false
-	f.post("/drafts/"+d.ID+"/publish", url.Values{"hash": {hash}, "mode": {"mastodon"}, "csrf": {csrf}}, "same-origin", c, cc)
+	f.publish(d.ID, hash, csrf, c, cc)
 	if rd, _ := f.s.st.get(context.Background(), d.ID); rd.Status != statusPublished || f.masto.postCount() != 1 {
 		t.Fatalf("retry: %+v, %d posts", rd, f.masto.postCount())
+	}
+}
+
+// The post went out but the answer was lost, and the key is no longer remembered: the retry
+// finds the post on the account by the round's link and records it, without a second post.
+func TestLostAnswerNeverPostsTwice(t *testing.T) {
+	f := newFixture(t, true)
+	d := f.draft(today[1])
+	c := f.login("Magos")
+	hash, csrf, cc := f.draftForm(d.ID, c)
+	f.masto.lose, f.masto.forget = true, true
+	f.publish(d.ID, hash, csrf, c, cc)
+	if rd, _ := f.s.st.get(context.Background(), d.ID); rd.Status != statusPublishing || f.masto.postCount() != 1 {
+		t.Fatalf("after the lost answer: %+v, %d posts", rd, f.masto.postCount())
+	}
+	f.masto.lose = false
+	f.publish(d.ID, hash, csrf, c, cc)
+	rd, _ := f.s.st.get(context.Background(), d.ID)
+	if f.masto.postCount() != 1 || rd.Status != statusPublished || rd.MastodonURL != "https://bolha.test/@atualizacoes/100" {
+		t.Fatalf("retry posted again or did not record: %d posts, %+v", f.masto.postCount(), rd)
+	}
+}
+
+// A refusal (4xx) means nothing went out: the round is a draft again, editable.
+func TestRefusedPostIsEditableAgain(t *testing.T) {
+	f := newFixture(t, true)
+	d := f.draft(today[2])
+	c := f.login("Magos")
+	hash, csrf, cc := f.draftForm(d.ID, c)
+	f.masto.refuse = true
+	f.publish(d.ID, hash, csrf, c, cc)
+	if rd, _ := f.s.st.get(context.Background(), d.ID); rd.Status != statusDraft || !strings.Contains(rd.LastError, "422") {
+		t.Fatalf("after a refusal: %+v", rd)
 	}
 }
 
@@ -744,6 +810,13 @@ func TestImportIsIdempotentAndNeverPosts(t *testing.T) {
 	}
 	if f.masto.postCount() != 0 {
 		t.Fatal("the import posted")
+	}
+	// Lines that did not parse are shown, but make no app and no link.
+	if w := f.get("/apps/vitrine-de-servidores-mcp"); w.Code != 404 || strings.Contains(f.get("/apps").Body.String(), "Vitrine de servidores") {
+		t.Error("a raw line became an app")
+	}
+	if n, err := f.s.st.setSecurity(context.Background(), "2026-11-22-02", "psono-server", true); err != nil || n != 2 {
+		t.Errorf("setSecurity: %d %v", n, err)
 	}
 	// Imported rounds are dated by their posts and link to them.
 	body := f.get("/").Body.String()

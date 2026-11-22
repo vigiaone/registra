@@ -206,6 +206,14 @@ func TestParsePosts(t *testing.T) {
 	if !strings.Contains(r.Note, "PHP2Shell") || !r.Items[0].Security || strings.Contains(r.Note, "#") {
 		t.Errorf("security post: note %q", r.Note)
 	}
+	// A note about a flaw marks the round's items as security fixes.
+	if r := byID["117512991957118860"]; !r.Items[0].Security {
+		t.Errorf("'Atualização de segurança' note: %+v", r.Items[0])
+	}
+	// Maintenance notices are not the log.
+	if _, ok := familyOf("Bolha Infra: pacotes atualizados e reboot hoje à noite"); ok {
+		t.Error("a maintenance notice read as an Updates heading")
+	}
 	// Both families in one section.
 	if r := byID["117542520088139235"]; r.Items[0].Family != "both" || r.Items[0].Note != "11 servidores atualizados" {
 		t.Errorf("both: %+v", r.Items[0])

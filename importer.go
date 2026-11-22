@@ -118,6 +118,8 @@ var (
 	reComp     = regexp.MustCompile(`^(.+?)\s+\(([^()]+)\)$`)
 	reTags     = regexp.MustCompile(`^(#[\p{L}\p{N}_]+\s*)+$`)
 	reSlugBad  = regexp.MustCompile(`[^a-z0-9]+`)
+	// A round whose note talks about a flaw is a round of security fixes.
+	reSecNote = regexp.MustCompile(`(?i)segurança|security|\bCVE-\d|\bGHSA-`)
 )
 
 // appAliases: names whose history should live under the image's name.
@@ -143,7 +145,9 @@ func slugFor(name, component string) string {
 
 func familyOf(heading string) (string, bool) {
 	h := strings.ToLower(heading)
-	if !strings.Contains(h, "update") && !strings.Contains(h, "atualiza") {
+	// "Updates", "Security Update", "Atualizações": the log. Not maintenance notices
+	// ("pacotes atualizados e reboot"), which belong to @avisos.
+	if !strings.Contains(h, "update") && !strings.Contains(h, "atualizaç") {
 		return "", false
 	}
 	b, g := strings.Contains(h, "bolha"), strings.Contains(h, "gcn")
@@ -221,12 +225,15 @@ func parsePost(content string) (r Round, ok bool) {
 		}
 	}
 	done()
+	r.Note = strings.Join(note, " ")
+	if reSecNote.MatchString(r.Note) {
+		security = true
+	}
 	if security {
 		for i := range r.Items {
 			r.Items[i].Security = true
 		}
 	}
-	r.Note = strings.Join(note, " ")
 	return r, ok && len(r.Items) > 0
 }
 

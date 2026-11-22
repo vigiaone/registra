@@ -13,4 +13,5 @@ published as `registry.gutocarvalho.net/images/updates:<version>-<build>`.
   site, or to the site and the @atualizacoes account in one click. Posting stays off until a
   token for the account is configured.
 - `updates import-mastodon` brings in the "Updates" posts already on @updates and
-  @atualizacoes (from 2026-10-19), keyed by post, so running it again adds only new ones.
+  @atualizacoes (from 2026-10-19), keyed by post, so running it again adds only new ones;
+  `updates security <round> <app> on|off` corrects the security mark of an imported item.

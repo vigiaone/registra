@@ -169,6 +169,8 @@ const usage = `updates: the bolha's release log.
                                 draft tokens for agents (printed once)
   updates import-mastodon [-dry-run] [-accounts updates,atualizacoes]
                                 import the "Updates" posts already on Mastodon
+  updates security <round-id> <app> on|off
+                                correct the security mark of a published item (site only)
 `
 
 func main() {
@@ -255,6 +257,24 @@ func runCommand(args []string, out io.Writer) error {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 		defer cancel()
 		return importMastodon(ctx, st, m, strings.Split(*accts, ","), *dry, out)
+	case "security":
+		if len(args) != 4 || (args[3] != "on" && args[3] != "off") {
+			return fmt.Errorf("usage: updates security <round-id> <app> on|off")
+		}
+		st, err := openStore(filepath.Join(cfg.dataDir, "updates.db"))
+		if err != nil {
+			return err
+		}
+		defer st.Close()
+		n, err := st.setSecurity(context.Background(), args[1], args[2], args[3] == "on")
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return fmt.Errorf("no item %s in round %s", args[2], args[1])
+		}
+		fmt.Fprintf(out, "%d item(s) of %s in %s: security %s\n", n, args[2], args[1], args[3])
+		return nil
 	}
 	return fmt.Errorf("unknown command %q\n\n%s", args[0], usage)
 }
