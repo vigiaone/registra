@@ -661,13 +661,23 @@ func TestDraftCapPerToken(t *testing.T) {
 	f := newFixture(t, false)
 	tok := f.token()
 	body := `{"items":[{"app":"memos","name":"Memos","family":"gcn","from":"1.0.0","to":"1.0.1"}]}`
-	for i := 0; i < maxOpenDrafts; i++ {
-		if w := f.apiDraft(tok, body); w.Code != 201 {
-			t.Fatalf("draft %d: %d", i, w.Code)
-		}
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	created := 0
+	for i := 0; i < maxOpenDrafts+10; i++ { // all at once: the cap holds under concurrency
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if w := f.apiDraft(tok, body); w.Code == 201 {
+				mu.Lock()
+				created++
+				mu.Unlock()
+			}
+		}()
 	}
-	if w := f.apiDraft(tok, body); w.Code != 429 {
-		t.Fatalf("over the cap: %d", w.Code)
+	wg.Wait()
+	if created != maxOpenDrafts {
+		t.Fatalf("%d drafts created, cap %d", created, maxOpenDrafts)
 	}
 }
 

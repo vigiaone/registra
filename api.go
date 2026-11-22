@@ -68,6 +68,9 @@ func (s *server) handleAPIDraft(w http.ResponseWriter, r *http.Request) {
 	}
 	rd.Status, rd.CreatedAt, rd.CreatedBy = statusDraft, s.now(), "token:"+tok.Name
 	// A leaked token can fill the drafts list, never more: past the cap, discard some first.
+	// Count and create under one lock, so requests in flight cannot pass the cap together.
+	s.draftMu.Lock()
+	defer s.draftMu.Unlock()
 	if n, err := s.st.openDrafts(r.Context(), rd.CreatedBy); err != nil {
 		log.Printf("api draft: %v", err)
 		jsonOut(w, http.StatusInternalServerError, map[string]string{"error": "internal"})

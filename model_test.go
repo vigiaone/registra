@@ -229,7 +229,7 @@ func TestParsePosts(t *testing.T) {
 func TestHouseHostAndLinkMatch(t *testing.T) {
 	for host, want := range map[string]bool{"spdf.bolha.in": true, "bolha.review": true, "mcp.bolha.io/drawio/mcp": true,
 		"memos.gutocarvalho.net": true, "gcn.sh": true, "elk.jornalismo.social": true, "evil.example": false,
-		"bolha.us.evil.example": false, "notgcn.sh": false} {
+		"bolha.us.evil.example": false, "notgcn.sh": false, "bolha.xyz": false, "x.bolha.example": false} {
 		if houseHost(host) != want {
 			t.Errorf("houseHost(%q) != %v", host, want)
 		}

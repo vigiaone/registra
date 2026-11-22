@@ -189,16 +189,18 @@ func validate(r *Round) []FieldError {
 	return errs
 }
 
-// houseDomains: the addresses a post may show besides bolha.<anything>. A post on the official
-// account never points somewhere else, even if an agent proposes it.
-var houseDomains = []string{"gutocarvalho.net", "gcn.sh", "jornalismo.social", "carvalho.life"}
+// houseDomains: the only addresses a post may show. A post on the official account never
+// points somewhere else, even if an agent proposes it. Add a domain here when the house
+// gets a new one.
+var houseDomains = []string{
+	"bolha.us", "bolha.io", "bolha.in", "bolha.tools", "bolha.blog", "bolha.chat", "bolha.dev",
+	"bolha.forum", "bolha.network", "bolha.photos", "bolha.review", "bolha.studio", "bolha.tube",
+	"bolha.video", "bolha.stream", "bolha.im",
+	"gutocarvalho.net", "gcn.sh", "jornalismo.social", "carvalho.life",
+}
 
 func houseHost(hostPath string) bool {
 	host := strings.SplitN(hostPath, "/", 2)[0]
-	labels := strings.Split(host, ".")
-	if len(labels) >= 2 && labels[len(labels)-2] == "bolha" {
-		return true
-	}
 	for _, d := range houseDomains {
 		if host == d || strings.HasSuffix(host, "."+d) {
 			return true

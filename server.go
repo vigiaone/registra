@@ -24,7 +24,8 @@ type server struct {
 	masto  *mastodon
 	now    func() time.Time
 
-	roundLocks sync.Map // round id → *sync.Mutex (lockRound)
+	roundLocks sync.Map   // round id → *sync.Mutex (lockRound)
+	draftMu    sync.Mutex // the API's count-then-create of drafts
 }
 
 func (s *server) routes() http.Handler {
