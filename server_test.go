@@ -57,6 +57,7 @@ func newFakeMastodon(t *testing.T) *fakeMastodon {
 	})
 	mux.HandleFunc("POST /oauth/revoke", func(http.ResponseWriter, *http.Request) {})
 	mux.HandleFunc("POST /api/v1/statuses", func(w http.ResponseWriter, r *http.Request) {
+		time.Sleep(30 * time.Millisecond) // like a real instance: the post takes a while, outside any lock
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		if r.Header.Get("Authorization") != "Bearer official-token" {
@@ -637,6 +638,39 @@ func TestPublishToMastodon(t *testing.T) {
 	}
 }
 
+// Two clicks at the same time (or two editors) post once.
+func TestConcurrentPublishPostsOnce(t *testing.T) {
+	f := newFixture(t, true)
+	d := f.draft(today[1])
+	c := f.login("Magos")
+	hash, csrf, cc := f.draftForm(d.ID, c)
+	f.masto.forget = true // Mastodon stores the key only after the post: requests in flight both miss it
+	var wg sync.WaitGroup
+	for i := 0; i < 5; i++ {
+		wg.Add(1)
+		go func() { defer wg.Done(); f.publish(d.ID, hash, csrf, c, cc) }()
+	}
+	wg.Wait()
+	if n := f.masto.postCount(); n != 1 {
+		t.Fatalf("%d posts", n)
+	}
+}
+
+// A leaked draft token fills the list up to a cap, never more.
+func TestDraftCapPerToken(t *testing.T) {
+	f := newFixture(t, false)
+	tok := f.token()
+	body := `{"items":[{"app":"memos","name":"Memos","family":"gcn","from":"1.0.0","to":"1.0.1"}]}`
+	for i := 0; i < maxOpenDrafts; i++ {
+		if w := f.apiDraft(tok, body); w.Code != 201 {
+			t.Fatalf("draft %d: %d", i, w.Code)
+		}
+	}
+	if w := f.apiDraft(tok, body); w.Code != 429 {
+		t.Fatalf("over the cap: %d", w.Code)
+	}
+}
+
 func TestViewerCannotPublishOrEdit(t *testing.T) {
 	f := newFixture(t, true)
 	d := f.draft(today[2])
@@ -645,7 +679,7 @@ func TestViewerCannotPublishOrEdit(t *testing.T) {
 	if w.Code != 200 || reHash.MatchString(w.Body.String()) || strings.Contains(w.Body.String(), `action="/drafts/`+d.ID+`"`) {
 		t.Fatalf("viewer page: %d", w.Code)
 	}
-	if w := f.post("/drafts/"+d.ID+"/publish", url.Values{"hash": {tootHash(toot(d, f.s.link(d.ID)))}, "mode": {"mastodon"}}, "same-origin", c); w.Code != 403 {
+	if w := f.post("/drafts/"+d.ID+"/publish", url.Values{"hash": {roundHash(d, toot(d, f.s.link(d.ID)))}, "mode": {"mastodon"}}, "same-origin", c); w.Code != 403 {
 		t.Errorf("viewer publish: %d", w.Code)
 	}
 	if w := f.post("/drafts/"+d.ID+"/discard", nil, "same-origin", c); w.Code != 403 {

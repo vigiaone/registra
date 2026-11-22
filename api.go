@@ -17,6 +17,9 @@ import (
 //     create a draft. Editing, publishing and discarding stay behind sign-in and CSRF.
 //   - The round is checked like the web form, plus the post's length.
 
+// maxOpenDrafts: drafts one token may have waiting at once.
+const maxOpenDrafts = 20
+
 type draftIn struct {
 	Note   string `json:"note"`
 	NoteEN string `json:"note_en"`
@@ -64,6 +67,15 @@ func (s *server) handleAPIDraft(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rd.Status, rd.CreatedAt, rd.CreatedBy = statusDraft, s.now(), "token:"+tok.Name
+	// A leaked token can fill the drafts list, never more: past the cap, discard some first.
+	if n, err := s.st.openDrafts(r.Context(), rd.CreatedBy); err != nil {
+		log.Printf("api draft: %v", err)
+		jsonOut(w, http.StatusInternalServerError, map[string]string{"error": "internal"})
+		return
+	} else if n >= maxOpenDrafts {
+		jsonOut(w, http.StatusTooManyRequests, map[string]any{"error": "too_many_drafts", "max": maxOpenDrafts})
+		return
+	}
 	// The id is not known yet, so measure with a link of the same length.
 	preview := toot(rd, s.link(rd.CreatedAt.In(saoPaulo).Format("2006-01-02")+"-00"))
 	if n := utf8.RuneCountInString(preview); n > s.cfg.maxChars {

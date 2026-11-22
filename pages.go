@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 )
@@ -182,7 +183,7 @@ func (s *server) draftPage(w http.ResponseWriter, r *http.Request, status int, d
 	}
 	if !d.New {
 		d.Preview = toot(d.Round, s.link(d.Round.ID))
-		d.Hash = tootHash(d.Preview)
+		d.Hash = roundHash(d.Round, d.Preview)
 		d.Chars = utf8.RuneCountInString(d.Preview)
 	}
 	d.Max = s.cfg.maxChars
@@ -285,6 +286,7 @@ func (s *server) handleCreateDraft(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) handleSaveDraft(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 256<<10)
+	defer s.lockRound(r.PathValue("id"))()
 	cur, ok := s.loadDraft(w, r)
 	if !ok {
 		return
@@ -317,6 +319,9 @@ func (s *server) handleSaveDraft(w http.ResponseWriter, r *http.Request) {
 // a second click cannot post twice; Mastodon's idempotency key covers a retry.
 func (s *server) handlePublish(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
+	// One publish, save or discard at a time per round: two clicks (or two editors) never
+	// post twice, and no save lands between the check and the publication.
+	defer s.lockRound(r.PathValue("id"))()
 	rd, ok := s.loadDraft(w, r)
 	if !ok {
 		return
@@ -330,7 +335,7 @@ func (s *server) handlePublish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	text := toot(rd, s.link(rd.ID))
-	if r.PostFormValue("hash") != tootHash(text) {
+	if r.PostFormValue("hash") != roundHash(rd, text) {
 		s.draftPage(w, r, http.StatusConflict, draftData{Round: rd, Message: "changed"})
 		return
 	}
@@ -370,7 +375,7 @@ func (s *server) handlePublish(w http.ResponseWriter, r *http.Request) {
 	// Locked now (no edit passes a "publishing" round): read it again, so what goes out is
 	// exactly what the person saw, even if someone saved between the check and the lock.
 	locked, err := s.st.get(ctx, rd.ID)
-	if err == nil && tootHash(toot(locked, s.link(rd.ID))) != r.PostFormValue("hash") {
+	if err == nil && roundHash(locked, toot(locked, s.link(rd.ID))) != r.PostFormValue("hash") {
 		err = errState
 	}
 	if err != nil {
@@ -424,6 +429,7 @@ func (s *server) handlePublish(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) handleDiscard(w http.ResponseWriter, r *http.Request) {
+	defer s.lockRound(r.PathValue("id"))()
 	rd, ok := s.loadDraft(w, r)
 	if !ok {
 		return
@@ -437,4 +443,13 @@ func (s *server) handleDiscard(w http.ResponseWriter, r *http.Request) {
 		log.Printf("draft %s discarded by %s", rd.ID, s.actor(r))
 		http.Redirect(w, r, "/drafts", http.StatusSeeOther)
 	}
+}
+
+// lockRound serializes the changes to one round inside this process (the app runs as one
+// replica, decision 0002). It returns the unlock.
+func (s *server) lockRound(id string) func() {
+	v, _ := s.roundLocks.LoadOrStore(id, &sync.Mutex{})
+	m := v.(*sync.Mutex)
+	m.Lock()
+	return m.Unlock
 }

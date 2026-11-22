@@ -8,6 +8,7 @@ import (
 	"log"
 	"net/http"
 	"runtime/debug"
+	"sync"
 	"time"
 
 	"gitlab.gutocarvalho.net/open/bolha/updates/internal/relnotes"
@@ -22,6 +23,8 @@ type server struct {
 	tokens *auth.Tokens // draft tokens only (decision 0003)
 	masto  *mastodon
 	now    func() time.Time
+
+	roundLocks sync.Map // round id → *sync.Mutex (lockRound)
 }
 
 func (s *server) routes() http.Handler {

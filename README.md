@@ -70,13 +70,14 @@ merge requests. The image is built and published only from `main`.
 and timelines):
 
 - the post's text equals the three posts published on 2026-11-22, byte for byte;
-- validation of everything a post carries (mentions, hashtags, Markdown, line breaks, versions,
-  hosts, https links, the vaults' rule, limits);
+- validation of everything a post carries (mentions, hashtags, Markdown, numbered lists,
+  lookalike letters, line breaks, versions, hosts outside the house, https links, the vaults'
+  rule, limits), and the cap of open drafts per token;
 - drafts, interrupted posts and discarded rounds never appear on a public page or feed;
 - the API refuses a request without a token, a browser session, a bad token, unknown fields
   and a post over the instance's limit; a token never publishes or opens a page;
-- publishing: CSRF from another site refused, a stale preview posts nothing, a second click
-  does not post again; a refusal (4xx) makes the round editable again, while a timeout or 5xx
+- publishing: CSRF from another site refused, a stale preview posts nothing, five clicks at
+  once post once (the test fails without the per-round lock); a refusal (4xx) makes the round editable again, while a timeout or 5xx
   keeps it locked and the retry first looks for the round's link on the account (so an answer
   lost after the post went out does not post twice); viewers cannot publish; posting off
   publishes to the site only;
@@ -87,7 +88,10 @@ and timelines):
   contained, the healthcheck, config validation.
 
 **Reviews.** 2026-11-22: design reviewed before coding (draft tokens vs goweb's read-only
-tokens, post-once, preview binding); no manual pentest yet.
+tokens, post-once, preview binding), then an independent code review (bolha-sec layers 1+2):
+one medium finding (concurrent publish could post twice) and four low ones (preview hash only
+over the text, no cap on drafts per token, foreign domains and lookalike letters accepted,
+link match by prefix), all fixed with tests. No pentest (layer 3) yet.
 
 **Reporting a vulnerability.** Write to contato@gutocarvalho.net. Please don't open a public
 issue for it.

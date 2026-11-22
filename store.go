@@ -449,3 +449,10 @@ func (s *store) setSecurity(ctx context.Context, id, app string, on bool) (int64
 	}
 	return res.RowsAffected()
 }
+
+// openDrafts counts the rounds by one author still waiting (draft or publishing).
+func (s *store) openDrafts(ctx context.Context, by string) (int, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM rounds WHERE created_by = ? AND status IN ('draft','publishing')`, by).Scan(&n)
+	return n, err
+}

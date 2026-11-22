@@ -101,6 +101,12 @@ func TestValidate(t *testing.T) {
 		"raw item":           {func(r *Round) { r.Items[0].Raw = true }, "name", "invalid"},
 		"no items":           {func(r *Round) { r.Items = nil }, "items", "empty"},
 		"round note newline": {func(r *Round) { r.Note = "a\rb" }, "note", "invalid"},
+		"foreign domain":     {func(r *Round) { r.Items[0].URL = "www.evil.example/login" }, "url", "invalid"},
+		"lookalike domain":   {func(r *Round) { r.Items[0].URL = "bolha.us.evil.example" }, "url", "invalid"},
+		"colon in version":   {func(r *Round) { r.Items[0].To = "https:" }, "to", "invalid"},
+		"tilde in version":   {func(r *Round) { r.Items[0].To = "1~~x" }, "to", "invalid"},
+		"cyrillic name":      {func(r *Round) { r.Items[0].Name = "Cоfre GCN" }, "name", "invalid"},
+		"list in name":       {func(r *Round) { r.Items[0].Name = "1. Memos" }, "name", "invalid"},
 	}
 	for name, c := range cases {
 		r := valid()
@@ -217,5 +223,19 @@ func TestParsePosts(t *testing.T) {
 	// Both families in one section.
 	if r := byID["117542520088139235"]; r.Items[0].Family != "both" || r.Items[0].Note != "11 servidores atualizados" {
 		t.Errorf("both: %+v", r.Items[0])
+	}
+}
+
+func TestHouseHostAndLinkMatch(t *testing.T) {
+	for host, want := range map[string]bool{"spdf.bolha.in": true, "bolha.review": true, "mcp.bolha.io/drawio/mcp": true,
+		"memos.gutocarvalho.net": true, "gcn.sh": true, "elk.jornalismo.social": true, "evil.example": false,
+		"bolha.us.evil.example": false, "notgcn.sh": false} {
+		if houseHost(host) != want {
+			t.Errorf("houseHost(%q) != %v", host, want)
+		}
+	}
+	link := "https://updates.bolha.io/r/2026-11-22-10"
+	if containsLink(`<a href="https://updates.bolha.io/r/2026-11-22-100">`, link) || !containsLink(`<a href="`+link+`">`, link) || !containsLink(link, link) {
+		t.Error("containsLink")
 	}
 }

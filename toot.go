@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"strings"
 )
 
@@ -76,9 +77,14 @@ func toot(r Round, link string) string {
 	return out
 }
 
-// tootHash binds a publish form to the exact text it showed: if the round changed after
-// the page was opened, the hash no longer matches and nothing is posted.
-func tootHash(text string) string {
-	sum := sha256.Sum256([]byte(text))
+// roundHash binds a publish form to what the page showed: the post's text and everything
+// else the site will show (notes, levels, security marks). If the round changed after the
+// page was opened, the hash no longer matches and nothing is published.
+func roundHash(r Round, text string) string {
+	data, _ := json.Marshal(struct {
+		Text, Note, NoteEN string
+		Items              []Item
+	}{text, r.Note, r.NoteEN, r.Items})
+	sum := sha256.Sum256(data)
 	return hex.EncodeToString(sum[:])
 }

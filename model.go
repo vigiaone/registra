@@ -60,12 +60,15 @@ var (
 	levels   = map[string]bool{"": true, "patch": true, "minor": true, "major": true, "rebuild": true}
 
 	reApp     = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{0,47}$`)
-	reVersion = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+~:-]{0,39}$`)
+	reVersion = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+-]{0,39}$`)
 	// A host, maybe with a path: what the posts show under an item (spdf.bolha.in).
 	reHost = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+(/[A-Za-z0-9._~/-]*)?$`)
 	// Names and components go into a post on an official account: letters, digits and a
 	// few marks, never anything Markdown or Mastodon reads (@ # * _ [ ] ( ) < > ` | ~ \).
-	reName = regexp.MustCompile(`^[\p{L}\p{N}][\p{L}\p{N} .+/&',-]*$`)
+	// Latin letters only, so a lookalike ("Cоfre" with a Cyrillic о) cannot slip past a rule.
+	reName = regexp.MustCompile(`^[\p{Latin}\p{N}][\p{Latin}\p{N} .+/&',-]*$`)
+	// "1. x" or "2) x" would start a numbered list inside the post's item.
+	reListStart = regexp.MustCompile(`^\d+[.)]\s`)
 )
 
 const (
@@ -146,7 +149,7 @@ func validate(r *Round) []FieldError {
 			case v == "":
 			case utf8.RuneCountInString(v) > maxName:
 				add(i, f, "too_long")
-			case !reName.MatchString(v):
+			case !reName.MatchString(v) || reListStart.MatchString(v):
 				add(i, f, "invalid")
 			}
 		}
@@ -173,7 +176,7 @@ func validate(r *Round) []FieldError {
 			}
 		}
 		if it.URL != "" {
-			if len(it.URL) > maxURL || !reHost.MatchString(it.URL) {
+			if len(it.URL) > maxURL || !reHost.MatchString(it.URL) || !houseHost(it.URL) {
 				add(i, "url", "invalid")
 			} else if isCofre(it.Name) {
 				add(i, "url", "cofre_url") // the vaults never get a link or a domain in a post
@@ -184,6 +187,24 @@ func validate(r *Round) []FieldError {
 		}
 	}
 	return errs
+}
+
+// houseDomains: the addresses a post may show besides bolha.<anything>. A post on the official
+// account never points somewhere else, even if an agent proposes it.
+var houseDomains = []string{"gutocarvalho.net", "gcn.sh", "jornalismo.social", "carvalho.life"}
+
+func houseHost(hostPath string) bool {
+	host := strings.SplitN(hostPath, "/", 2)[0]
+	labels := strings.Split(host, ".")
+	if len(labels) >= 2 && labels[len(labels)-2] == "bolha" {
+		return true
+	}
+	for _, d := range houseDomains {
+		if host == d || strings.HasSuffix(host, "."+d) {
+			return true
+		}
+	}
+	return false
 }
 
 func isCofre(name string) bool {

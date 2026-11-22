@@ -93,7 +93,7 @@ func (m *mastodon) findPosted(ctx context.Context, link string) (status, bool, e
 		return none, false, err
 	}
 	for _, s := range sts {
-		if strings.Contains(s.Content, link) {
+		if containsLink(s.Content, link) {
 			return s, true, nil
 		}
 	}
@@ -159,4 +159,20 @@ func (m *mastodon) getJSONWith(ctx context.Context, path string, v any, authz st
 		return fmt.Errorf("%s answered %d", m.instance, res.StatusCode)
 	}
 	return json.NewDecoder(io.LimitReader(res.Body, 8<<20)).Decode(v)
+}
+
+// containsLink finds link in a post's HTML as a whole id: ".../r/2026-11-22-10" must not
+// match a post of ".../r/2026-11-22-100".
+func containsLink(content, link string) bool {
+	for i := 0; ; {
+		j := strings.Index(content[i:], link)
+		if j < 0 {
+			return false
+		}
+		end := i + j + len(link)
+		if end == len(content) || (content[end] < '0' || content[end] > '9') && content[end] != '-' {
+			return true
+		}
+		i = end
+	}
 }
