@@ -11,6 +11,8 @@ import (
 	"sync"
 	"time"
 	"unicode/utf8"
+
+	"gitlab.gutocarvalho.net/open/gcn/goweb/auth"
 )
 
 const perPage = 15
@@ -138,15 +140,25 @@ func (s *server) handleApp(w http.ResponseWriter, r *http.Request) {
 
 // ---------------------------------------------------------------- drafts
 
+type draftsData struct {
+	Drafts []Round
+	Recent []Round // latest published or retracted rounds: where an editor retracts one
+}
+
 func (s *server) handleDrafts(w http.ResponseWriter, r *http.Request) {
 	rs, err := s.st.drafts(r.Context())
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
+	recent, err := s.st.recent(r.Context(), 10)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	p := s.newPage(w, r)
 	s.private(w, r, &p)
-	p.Data = rs
+	p.Data = draftsData{Drafts: rs, Recent: recent}
 	s.render(w, http.StatusOK, "drafts.html", p)
 }
 
@@ -213,12 +225,16 @@ func (s *server) handleDraft(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	// A published round opens here only for editors, who may retract it (decision 0004);
+	// everyone else goes to its public page.
 	if rd.Status == statusPublished {
-		http.Redirect(w, r, "/r/"+rd.ID, http.StatusSeeOther)
-		return
+		if u, ok := s.auth.User(r); !ok || u.Level < auth.Editor {
+			http.Redirect(w, r, "/r/"+rd.ID, http.StatusSeeOther)
+			return
+		}
 	}
 	d := draftData{Round: rd}
-	if m := r.URL.Query().Get("m"); m == "saved" || m == "created" || m == "post_failed" {
+	if m := r.URL.Query().Get("m"); m == "saved" || m == "created" || m == "post_failed" || m == "retracted" || m == "retracted_site" {
 		d.Message = m
 	}
 	s.draftPage(w, r, http.StatusOK, d)
@@ -442,6 +458,63 @@ func (s *server) handleDiscard(w http.ResponseWriter, r *http.Request) {
 	default:
 		log.Printf("draft %s discarded by %s", rd.ID, s.actor(r))
 		http.Redirect(w, r, "/drafts", http.StatusSeeOther)
+	}
+}
+
+const maxRetractReason = 200
+
+// handleRetract takes a published round back (decision 0004): the post on the official
+// account is deleted first, and only then the round leaves the public pages. If the delete
+// fails, nothing changes and the editor can try again. A 404 counts as deleted (a repeated
+// delete, or a post already removed by hand). An imported round's post belongs to the old
+// account and is left alone; the page says so.
+func (s *server) handleRetract(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
+	defer s.lockRound(r.PathValue("id"))()
+	rd, ok := s.loadDraft(w, r)
+	if !ok {
+		return
+	}
+	if rd.Status != statusPublished {
+		s.draftPage(w, r, http.StatusConflict, draftData{Round: rd, Message: "not_published"})
+		return
+	}
+	reason := strings.TrimSpace(r.PostFormValue("reason"))
+	if r.PostFormValue("confirm") != "on" || !singleLine(reason) || utf8.RuneCountInString(reason) > maxRetractReason {
+		s.draftPage(w, r, http.StatusUnprocessableEntity, draftData{Round: rd, Message: "retract_confirm"})
+		return
+	}
+	by := s.actor(r)
+	msg := "retracted"
+	// Its own budget, well inside WriteTimeout, and it does not stop with the tab: once the
+	// post is deleted, the round must be recorded as retracted too.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 20*time.Second)
+	defer cancel()
+	if rd.MastodonID != "" && !rd.Imported {
+		if !s.masto.enabled() {
+			s.draftPage(w, r, http.StatusConflict, draftData{Round: rd, Message: "retract_posting_off"})
+			return
+		}
+		gone, err := s.masto.deletePost(ctx, rd.MastodonID)
+		if err != nil {
+			log.Printf("round %s: deleting post %s: %v", rd.ID, rd.MastodonID, err)
+			s.draftPage(w, r, http.StatusBadGateway, draftData{Round: rd, Message: "retract_failed"})
+			return
+		}
+		if gone {
+			log.Printf("round %s: post %s was already gone", rd.ID, rd.MastodonID)
+		}
+	} else {
+		msg = "retracted_site" // nothing of ours to delete on Mastodon
+	}
+	switch err := s.st.retract(ctx, rd.ID, by, reason, s.now()); {
+	case errors.Is(err, errState):
+		s.draftPage(w, r, http.StatusConflict, draftData{Round: rd, Message: "not_published"})
+	case err != nil:
+		s.fail(w, r, err)
+	default:
+		log.Printf("round %s retracted by %s", rd.ID, by)
+		http.Redirect(w, r, "/drafts/"+rd.ID+"?m="+msg, http.StatusSeeOther)
 	}
 }
 

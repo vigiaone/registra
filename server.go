@@ -69,6 +69,7 @@ func (s *server) routes() http.Handler {
 	mux.Handle("POST /drafts/{id}", ed(s.handleSaveDraft))
 	mux.Handle("POST /drafts/{id}/publish", ed(s.handlePublish))
 	mux.Handle("POST /drafts/{id}/discard", ed(s.handleDiscard))
+	mux.Handle("POST /drafts/{id}/retract", ed(s.handleRetract))
 
 	// The agents' door: a draft token creates drafts and nothing else.
 	mux.Handle("POST /api/drafts", s.apiDrafts())

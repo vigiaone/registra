@@ -27,6 +27,11 @@ type Round struct {
 	MastodonURL string
 	LastError   string // why the last post attempt failed; never shown to the public
 	Imported    bool   // came from the Mastodon history
+	// Retracted: a published round taken back by an editor (decision 0004). It leaves every
+	// public page and its post is deleted; the row stays for the record.
+	RetractedAt     time.Time
+	RetractedBy     string
+	RetractedReason string
 }
 
 const (
@@ -34,6 +39,7 @@ const (
 	statusPublishing = "publishing"
 	statusPublished  = "published"
 	statusDiscarded  = "discarded"
+	statusRetracted  = "retracted"
 )
 
 // An item is one service that changed version.

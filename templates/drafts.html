@@ -5,7 +5,7 @@
   <p class="lede">{{.T.drafts_lede}}</p>
   {{if .Editor}}<p><a class="btn" href="/drafts/new">{{.T.new_round}}</a></p>{{end}}
 </section>
-{{range .Data}}
+{{range .Data.Drafts}}
 <article class="card round">
   <div class="round-h">
     <a class="mono" href="/drafts/{{.ID}}">{{.ID}}</a>
@@ -15,4 +15,16 @@
   {{range .Items}}{{template "item" (dict "It" . "T" $.T "Lang" $.Lang "Link" false)}}{{end}}
 </article>
 {{else}}<p class="small">{{.T.no_drafts}}</p>{{end}}
+{{if .Data.Recent}}
+<div class="cat"><h2>{{.T.recent_published}}</h2><div class="rule"></div></div>
+{{if .Editor}}<p class="small">{{.T.recent_help}}</p>{{end}}
+{{range .Data.Recent}}
+<article class="card round">
+  <div class="round-h">
+    <a class="mono" href="{{if and $.Editor (eq .Status "published")}}/drafts/{{.ID}}{{else if eq .Status "published"}}/r/{{.ID}}{{else}}/drafts/{{.ID}}{{end}}">{{.ID}}</a>
+    <span class="small">{{index $.T (printf "status_%s" .Status)}} · {{if eq .Status "retracted"}}{{.RetractedBy}} · {{date .RetractedAt $.Lang}} {{clock .RetractedAt}}{{else}}{{.PublishedBy}} · {{date .PublishedAt $.Lang}} {{clock .PublishedAt}}{{end}}</span>
+  </div>
+</article>
+{{end}}
+{{end}}
 {{template "foot" .}}

@@ -52,6 +52,13 @@ var schema = []string{
 	`CREATE INDEX IF NOT EXISTS items_app ON items(app)`,
 }
 
+// Columns added after the first version: AddColumns adds the ones a database lacks.
+var roundColumns = []sqlitekit.Column{
+	{Name: "retracted_at", Add: `ALTER TABLE rounds ADD COLUMN retracted_at INTEGER NOT NULL DEFAULT 0`},
+	{Name: "retracted_by", Add: `ALTER TABLE rounds ADD COLUMN retracted_by TEXT NOT NULL DEFAULT ''`},
+	{Name: "retract_reason", Add: `ALTER TABLE rounds ADD COLUMN retract_reason TEXT NOT NULL DEFAULT ''`},
+}
+
 type store struct{ db *sql.DB }
 
 var errNotFound = errors.New("not found")
@@ -63,6 +70,10 @@ var errState = errors.New("round changed state")
 func openStore(path string) (*store, error) {
 	db, err := sqlitekit.Open(path, false, schema...)
 	if err != nil {
+		return nil, err
+	}
+	if err := sqlitekit.AddColumns(db, "rounds", roundColumns); err != nil {
+		db.Close()
 		return nil, err
 	}
 	return &store{db}, nil
@@ -137,14 +148,14 @@ func insertItems(ctx context.Context, tx *sql.Tx, id string, items []Item) error
 }
 
 const roundCols = `r.id, r.status, r.note, r.note_en, r.created_at, r.created_by, r.published_at, r.published_by,
-	COALESCE(r.mastodon_id, ''), r.mastodon_url, r.last_error, r.imported`
+	COALESCE(r.mastodon_id, ''), r.mastodon_url, r.last_error, r.imported, r.retracted_at, r.retracted_by, r.retract_reason`
 
 func scanRound(sc interface{ Scan(...any) error }) (Round, error) {
 	var r Round
-	var created, published int64
+	var created, published, retracted int64
 	err := sc.Scan(&r.ID, &r.Status, &r.Note, &r.NoteEN, &created, &r.CreatedBy, &published, &r.PublishedBy,
-		&r.MastodonID, &r.MastodonURL, &r.LastError, &r.Imported)
-	r.CreatedAt, r.PublishedAt = fromUnix(created), fromUnix(published)
+		&r.MastodonID, &r.MastodonURL, &r.LastError, &r.Imported, &retracted, &r.RetractedBy, &r.RetractedReason)
+	r.CreatedAt, r.PublishedAt, r.RetractedAt = fromUnix(created), fromUnix(published), fromUnix(retracted)
 	return r, err
 }
 
@@ -353,6 +364,33 @@ func (s *store) discard(ctx context.Context, id string) error {
 	return s.transition(ctx, id, []string{statusDraft}, `status = 'discarded'`)
 }
 
+// retract takes a published round back (decision 0004). The caller deletes the post first;
+// mastodon_id stays, so the importer never brings the round back.
+func (s *store) retract(ctx context.Context, id, by, reason string, at time.Time) error {
+	return s.transition(ctx, id, []string{statusPublished},
+		`status = 'retracted', retracted_by = ?, retracted_at = ?, retract_reason = ?`, by, unix(at), reason)
+}
+
+// recent lists the latest published or retracted rounds for the signed-in drafts page:
+// the way in to retract one.
+func (s *store) recent(ctx context.Context, limit int) ([]Round, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT `+roundCols+` FROM rounds r WHERE r.status IN ('published','retracted')
+		ORDER BY MAX(r.published_at, r.retracted_at) DESC, r.id DESC LIMIT ?`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Round
+	for rows.Next() {
+		r, err := scanRound(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
 // hasMastodon tells the importer whether a post is already in.
 func (s *store) hasMastodon(ctx context.Context, mid string) (bool, error) {
 	var x int
@@ -382,15 +420,16 @@ func (s *store) appHistory(ctx context.Context, app string) ([]appVersion, error
 	var out []appVersion
 	for rows.Next() {
 		var v appVersion
-		var created, published int64
+		var created, published, retracted int64
 		var it Item
 		if err := rows.Scan(&v.Round.ID, &v.Round.Status, &v.Round.Note, &v.Round.NoteEN, &created, &v.Round.CreatedBy,
 			&published, &v.Round.PublishedBy, &v.Round.MastodonID, &v.Round.MastodonURL, &v.Round.LastError, &v.Round.Imported,
+			&retracted, &v.Round.RetractedBy, &v.Round.RetractedReason,
 			&it.App, &it.Name, &it.Component, &it.Family, &it.From, &it.To, &it.Level, &it.Security, &it.Note, &it.NoteEN,
 			&it.URL, &it.Upstream, &it.Raw); err != nil {
 			return nil, err
 		}
-		v.Round.CreatedAt, v.Round.PublishedAt = fromUnix(created), fromUnix(published)
+		v.Round.CreatedAt, v.Round.PublishedAt, v.Round.RetractedAt = fromUnix(created), fromUnix(published), fromUnix(retracted)
 		v.Item = it
 		out = append(out, v)
 	}

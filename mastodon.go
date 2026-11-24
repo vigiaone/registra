@@ -75,6 +75,35 @@ func (m *mastodon) post(ctx context.Context, text, key string) (status, error) {
 	return st, nil
 }
 
+// deletePost removes a post of the official account (retracting a round, decision 0004).
+// gone is true when the post no longer exists (404), which also counts as done: a delete
+// repeated after a lost answer, or a post someone already removed by hand. Any other
+// failure leaves the post in place and the round published, for a retry.
+func (m *mastodon) deletePost(ctx context.Context, id string) (gone bool, err error) {
+	if !m.enabled() {
+		return false, errors.New("posting is off (no token)")
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodDelete, m.instance+"/api/v1/statuses/"+url.PathEscape(id), nil)
+	if err != nil {
+		return false, err
+	}
+	req.Header.Set("Authorization", "Bearer "+m.token)
+	res, err := m.client.Do(req) // #nosec G704 -- the instance comes from the app's own config
+	if err != nil {
+		return false, err
+	}
+	defer res.Body.Close()
+	_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, 1<<20))
+	switch {
+	case res.StatusCode == http.StatusOK:
+		return false, nil
+	case res.StatusCode == http.StatusNotFound:
+		return true, nil
+	default:
+		return false, fmt.Errorf("mastodon answered %d to the delete", res.StatusCode)
+	}
+}
+
 // findPosted looks for a post of the official account that carries link (the round's page),
 // among its latest 40: after an uncertain failure, the post may have gone out.
 func (m *mastodon) findPosted(ctx context.Context, link string) (status, bool, error) {

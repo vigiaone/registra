@@ -32,6 +32,9 @@ publish:
   the round. The text is the house format (`## Bolha Updates`, `## GCN Updates`, the address in
   a sub-item, the vaults without one) plus a link to the round.
 - **Publish to the site only**, or **Discard**.
+- **Retract** a published round (listed under "Recently published" on the drafts page): it
+  leaves every public page and feed and its @atualizacoes post is deleted; the record stays on
+  the drafts page with who, when and why ([0004](docs/decisions/0004-retract-published-rounds.md)).
 
 The post goes out exactly as previewed: if the round changed after the page was opened, nothing
 is posted and the page shows the new text.
@@ -73,7 +76,11 @@ and timelines):
 - validation of everything a post carries (mentions, hashtags, Markdown, numbered lists,
   lookalike letters, line breaks, versions, hosts outside the house, https links, the vaults'
   rule, limits), and the cap of open drafts per token;
-- drafts, interrupted posts and discarded rounds never appear on a public page or feed;
+- drafts, interrupted posts, discarded and retracted rounds never appear on a public page or feed;
+- retracting: CSRF and confirmation required, viewers and drafts refused; the post is deleted
+  before the round leaves the site, a failed delete changes nothing, a post already gone (404)
+  counts as deleted, and rounds without a post of ours (site only, imported) call nobody; a
+  0.1.0 database gains the new columns on start;
 - the API refuses a request without a token, a browser session, a bad token, unknown fields
   and a post over the instance's limit; a token never publishes or opens a page;
 - publishing: CSRF from another site refused, a stale preview posts nothing, five clicks at

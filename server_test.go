@@ -31,12 +31,15 @@ type fakeMastodon struct {
 	refuse   bool // answer 422 without posting
 	lose     bool // post, then answer 502 (the answer is lost)
 	forget   bool // no idempotency memory (the key expired)
+	deleted  map[string]bool
+	deletes  int  // DELETE calls that reached the instance
+	delFail  bool // answer 500 to a delete, deleting nothing
 	timeline []status
 	srv      *httptest.Server
 }
 
 func newFakeMastodon(t *testing.T) *fakeMastodon {
-	f := &fakeMastodon{role: "Magos"}
+	f := &fakeMastodon{role: "Magos", deleted: map[string]bool{}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /oauth/token", func(w http.ResponseWriter, r *http.Request) {
 		r.ParseForm()
@@ -87,6 +90,27 @@ func newFakeMastodon(t *testing.T) *fakeMastodon {
 			return
 		}
 		json.NewEncoder(w).Encode(map[string]string{"id": fmt.Sprint(n), "url": fmt.Sprintf("https://bolha.test/@atualizacoes/%d", n)})
+	})
+	mux.HandleFunc("DELETE /api/v1/statuses/{id}", func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		if r.Header.Get("Authorization") != "Bearer official-token" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		f.deletes++
+		if f.delFail {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		id := r.PathValue("id")
+		var n int
+		if _, err := fmt.Sscan(id, &n); err != nil || n < 100 || n >= 100+len(f.posts) || f.deleted[id] {
+			w.WriteHeader(http.StatusNotFound) // like Mastodon: a post that is not (or no longer) there
+			return
+		}
+		f.deleted[id] = true
+		json.NewEncoder(w).Encode(map[string]string{"id": id})
 	})
 	mux.HandleFunc("GET /api/v1/accounts/lookup", func(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(map[string]string{"id": "acct-" + r.URL.Query().Get("acct")})
@@ -450,6 +474,11 @@ func TestOnlyPublishedRoundsArePublic(t *testing.T) {
 	f.s.st.discard(ctx, gone.ID)
 	stuck := f.draft(Round{Items: []Item{{App: "secret-stuck", Name: "SecretStuck", Family: "gcn", From: "1.0.0", To: "1.0.1"}}})
 	f.s.st.startPosting(ctx, stuck.ID)
+	back := f.draft(Round{Items: []Item{{App: "secret-back", Name: "SecretBack", Family: "bolha", From: "1.0.0", To: "1.0.1"}}})
+	f.s.st.publishSiteOnly(ctx, back.ID, "x", f.s.now())
+	if err := f.s.st.retract(ctx, back.ID, "x", "", f.s.now()); err != nil {
+		t.Fatal(err)
+	}
 
 	for _, path := range []string{"/", "/?f=bolha", "/?f=gcn", "/apps", "/feed.xml", "/feed.json", "/r/" + pub.ID} {
 		w := f.get(path)
@@ -463,12 +492,12 @@ func TestOnlyPublishedRoundsArePublic(t *testing.T) {
 			t.Errorf("%s misses the published round", path)
 		}
 	}
-	for _, id := range []string{draft.ID, gone.ID, stuck.ID} {
+	for _, id := range []string{draft.ID, gone.ID, stuck.ID, back.ID} {
 		if w := f.get("/r/" + id); w.Code != 404 {
 			t.Errorf("/r/%s: %d", id, w.Code)
 		}
 	}
-	for _, app := range []string{"secret-draft", "secret-gone", "secret-stuck"} {
+	for _, app := range []string{"secret-draft", "secret-gone", "secret-stuck", "secret-back"} {
 		if w := f.get("/apps/" + app); w.Code != 404 {
 			t.Errorf("/apps/%s: %d", app, w.Code)
 		}

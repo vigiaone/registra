@@ -3,6 +3,16 @@
 All notable changes to updates. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/updates:<version>-<build>`.
 
+## 0.2.0 — 2026-11-24
+
+- Retract a published round. Editors find the latest published rounds on the drafts page;
+  opening one shows **Retract**, with an optional reason and a confirmation. The round leaves
+  the site, the feeds and the app pages, and its post on @atualizacoes is deleted. If Mastodon
+  does not delete the post, nothing changes and the button can be used again. Imported rounds,
+  whose post belongs to the old account, only leave the site. A retracted round stays on the
+  drafts page with who took it back, when and why. To fix a round, retract it and publish a
+  new one.
+
 ## 0.1.0 — 2026-11-22
 
 - First version of the bolha's release log at updates.bolha.io: rounds of upgrades grouped by

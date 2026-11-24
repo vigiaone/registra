@@ -24,7 +24,7 @@ Run it: `go run .` and open http://127.0.0.1:8080. Settings are UPDATES_* variab
 | `toot.go` | the post's text (`toot`) and the preview hash |
 | `store.go` | SQLite (goweb/sqlitekit): rounds, items, the status transitions, public queries |
 | `server.go` | routes, security headers, cache rules, panic recovery, rendering |
-| `pages.go` | public pages and the draft pages (edit, publish, discard) |
+| `pages.go` | public pages and the draft pages (edit, publish, discard, retract) |
 | `api.go` | `POST /api/drafts` for agents (draft tokens) |
 | `feeds.go` | Atom and JSON Feed |
 | `mastodon.go` | posting to the official account and reading timelines |

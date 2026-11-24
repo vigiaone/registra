@@ -7,7 +7,8 @@
   <p class="lede">{{index $.T (printf "status_%s" .Round.Status)}} · {{$.T.sent_by}} {{.Round.CreatedBy}} · {{date .Round.CreatedAt $.Lang}} {{clock .Round.CreatedAt}}</p>{{end}}
 </section>
 
-{{if .Message}}<p class="notice {{if or (eq .Message "saved") (eq .Message "created")}}ok-box{{else}}warn-box{{end}}">{{index $.T (printf "msg_%s" .Message)}}</p>{{end}}
+{{if .Message}}<p class="notice {{if or (eq .Message "saved") (eq .Message "created") (eq .Message "retracted") (eq .Message "retracted_site")}}ok-box{{else}}warn-box{{end}}">{{index $.T (printf "msg_%s" .Message)}}</p>{{end}}
+{{if eq .Round.Status "retracted"}}<p class="notice warn-box">{{$.T.retracted_info}} {{.Round.RetractedBy}} · {{date .Round.RetractedAt $.Lang}} {{clock .Round.RetractedAt}}{{if .Round.RetractedReason}} · {{.Round.RetractedReason}}{{end}}</p>{{end}}
 {{if .Round.LastError}}<p class="notice warn-box">{{$.T.last_error}}: {{.Round.LastError}}</p>{{end}}
 {{if .Errors}}<div class="notice warn-box"><p>{{$.T.fix_these}}</p><ul>
   {{range .Errors}}<li>{{if .Item}}{{$.T.item}} {{.Item}}, {{end}}{{index $.T (printf "field_%s" .Field)}}: {{index $.T (printf "err_%s" .Code)}}</li>{{end}}
@@ -41,6 +42,17 @@
         <button class="secondary danger-text" type="submit">{{$.T.discard}}</button>
       </form>
       {{end}}
+    </div>
+    {{end}}
+    {{if and $.Editor (eq .Round.Status "published")}}
+    <div class="card">
+      <div class="round-h"><span>{{$.T.retract_title}}</span></div>
+      <p class="small">{{if .Round.Imported}}{{$.T.retract_help_imported}}{{else}}{{$.T.retract_help}}{{end}}</p>
+      <form method="post" action="/drafts/{{.Round.ID}}/retract">{{$.CSRF}}
+        <label for="reason">{{$.T.retract_reason}}</label><input id="reason" name="reason" maxlength="200">
+        <label><input type="checkbox" name="confirm"> {{$.T.retract_confirm_label}}</label>
+        <button class="secondary danger-text" type="submit">{{$.T.retract}}</button>
+      </form>
     </div>
     {{end}}
   </div>
