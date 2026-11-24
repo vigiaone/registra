@@ -53,12 +53,22 @@ func TestRetractDeletesPostAndHidesRound(t *testing.T) {
 	csrf, cc := f.retractForm(rd.ID, c)
 
 	// From another site: CSRF refuses.
-	if res := f.retract(rd.ID, url.Values{"confirm": {"on"}}, "cross-site", c, cc); res.StatusCode != 403 {
+	if res := f.retract(rd.ID, url.Values{"confirm": {"on"}, "reason": {"teste"}}, "cross-site", c, cc); res.StatusCode != 403 {
 		t.Errorf("cross-site retract: %d", res.StatusCode)
 	}
 	// Without the confirmation nothing happens.
 	if res := f.retract(rd.ID, url.Values{"csrf": {csrf}}, "same-origin", c, cc); res.StatusCode != 422 {
 		t.Errorf("unconfirmed retract: %d", res.StatusCode)
+	}
+	// The form makes both fields required, and the server refuses a missing or too short reason.
+	if body := f.get("/drafts/"+rd.ID, c).Body.String(); !strings.Contains(body, `name="reason" minlength="3" maxlength="200" required`) ||
+		!strings.Contains(body, `name="confirm" required`) {
+		t.Error("retract form without required fields")
+	}
+	for _, reason := range []string{"", "  ", "ab"} {
+		if res := f.retract(rd.ID, url.Values{"csrf": {csrf}, "confirm": {"on"}, "reason": {reason}}, "same-origin", c, cc); res.StatusCode != 422 {
+			t.Errorf("reason %q: %d", reason, res.StatusCode)
+		}
 	}
 	// A reason with a line break is refused too.
 	if res := f.retract(rd.ID, url.Values{"csrf": {csrf}, "confirm": {"on"}, "reason": {"a\nb"}}, "same-origin", c, cc); res.StatusCode != 422 {
@@ -110,7 +120,7 @@ func TestRetractDeletesPostAndHidesRound(t *testing.T) {
 		t.Error("drafts page misses the retracted round")
 	}
 	// A second retract changes nothing and deletes nothing more.
-	if res := f.retract(rd.ID, url.Values{"csrf": {csrf}, "confirm": {"on"}}, "same-origin", c, cc); res.StatusCode != 409 {
+	if res := f.retract(rd.ID, url.Values{"csrf": {csrf}, "confirm": {"on"}, "reason": {"teste"}}, "same-origin", c, cc); res.StatusCode != 409 {
 		t.Errorf("second retract: %d", res.StatusCode)
 	}
 	if f.masto.deleteCount() != 1 {
@@ -127,7 +137,7 @@ func TestRetractKeepsRoundWhenDeleteFails(t *testing.T) {
 	f.masto.mu.Lock()
 	f.masto.delFail = true
 	f.masto.mu.Unlock()
-	if res := f.retract(rd.ID, url.Values{"csrf": {csrf}, "confirm": {"on"}}, "same-origin", c, cc); res.StatusCode != 502 {
+	if res := f.retract(rd.ID, url.Values{"csrf": {csrf}, "confirm": {"on"}, "reason": {"teste"}}, "same-origin", c, cc); res.StatusCode != 502 {
 		t.Fatalf("failed delete: %d", res.StatusCode)
 	}
 	if got, _ := f.s.st.get(context.Background(), rd.ID); got.Status != statusPublished {
@@ -139,7 +149,7 @@ func TestRetractKeepsRoundWhenDeleteFails(t *testing.T) {
 	f.masto.mu.Lock()
 	f.masto.delFail = false
 	f.masto.mu.Unlock()
-	if res := f.retract(rd.ID, url.Values{"csrf": {csrf}, "confirm": {"on"}}, "same-origin", c, cc); res.StatusCode != 303 {
+	if res := f.retract(rd.ID, url.Values{"csrf": {csrf}, "confirm": {"on"}, "reason": {"teste"}}, "same-origin", c, cc); res.StatusCode != 303 {
 		t.Fatalf("retry: %d", res.StatusCode)
 	}
 }
@@ -153,7 +163,7 @@ func TestRetractWhenPostIsAlreadyGone(t *testing.T) {
 	f.masto.deleted[rd.MastodonID] = true
 	f.masto.mu.Unlock()
 	csrf, cc := f.retractForm(rd.ID, c)
-	if res := f.retract(rd.ID, url.Values{"csrf": {csrf}, "confirm": {"on"}}, "same-origin", c, cc); res.StatusCode != 303 {
+	if res := f.retract(rd.ID, url.Values{"csrf": {csrf}, "confirm": {"on"}, "reason": {"teste"}}, "same-origin", c, cc); res.StatusCode != 303 {
 		t.Fatalf("retract of a gone post: %d", res.StatusCode)
 	}
 	if got, _ := f.s.st.get(context.Background(), rd.ID); got.Status != statusRetracted {
@@ -182,7 +192,7 @@ func TestRetractWithoutOwnPost(t *testing.T) {
 			t.Errorf("%s: page without %s", id, help)
 		}
 		csrf, cc := f.retractForm(id, c)
-		res := f.retract(id, url.Values{"csrf": {csrf}, "confirm": {"on"}}, "same-origin", c, cc)
+		res := f.retract(id, url.Values{"csrf": {csrf}, "confirm": {"on"}, "reason": {"teste"}}, "same-origin", c, cc)
 		if res.StatusCode != 303 || !strings.HasSuffix(res.Header.Get("Location"), "?m=retracted_site") {
 			t.Errorf("%s: %d %s", id, res.StatusCode, res.Header.Get("Location"))
 		}
@@ -201,15 +211,15 @@ func TestRetractNeedsEditorAndPublishedRound(t *testing.T) {
 	if w := f.get("/drafts/"+rd.ID, v); w.Code != 303 || w.Header().Get("Location") != "/r/"+rd.ID {
 		t.Errorf("viewer on a published round: %d %s", w.Code, w.Header().Get("Location"))
 	}
-	if res := f.retract(rd.ID, url.Values{"confirm": {"on"}}, "same-origin", v); res.StatusCode != 403 {
+	if res := f.retract(rd.ID, url.Values{"confirm": {"on"}, "reason": {"teste"}}, "same-origin", v); res.StatusCode != 403 {
 		t.Errorf("viewer retract: %d", res.StatusCode)
 	}
-	if res := f.retract(rd.ID, url.Values{"confirm": {"on"}}, "same-origin"); res.StatusCode != 302 && res.StatusCode != 401 && res.StatusCode != 403 {
+	if res := f.retract(rd.ID, url.Values{"confirm": {"on"}, "reason": {"teste"}}, "same-origin"); res.StatusCode != 302 && res.StatusCode != 401 && res.StatusCode != 403 {
 		t.Errorf("anonymous retract: %d", res.StatusCode)
 	}
 	d := f.draft(today[2])
 	_, csrf, cc := f.draftForm(d.ID, ed)
-	if res := f.retract(d.ID, url.Values{"csrf": {csrf}, "confirm": {"on"}}, "same-origin", ed, cc); res.StatusCode != 409 {
+	if res := f.retract(d.ID, url.Values{"csrf": {csrf}, "confirm": {"on"}, "reason": {"teste"}}, "same-origin", ed, cc); res.StatusCode != 409 {
 		t.Errorf("draft retract: %d", res.StatusCode)
 	}
 	if f.masto.deleteCount() != 0 {

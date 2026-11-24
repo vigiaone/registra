@@ -27,6 +27,12 @@ feeds: a published round had no way back, and the only fix was editing the datab
 - Not built: correcting a published round in place (edit the round and the post). Retract and
   publish again covers it with less code that can go wrong.
 
+## Update (0.2.1, 2026-11-24)
+
+The reason is required (3 to 200 characters), not optional: the first real use sent the form
+without the checkbox and nothing happened, so both fields are now `required` in the form and
+checked by the server, and the record always says why.
+
 ## Consequences
 
 An editor can undo a wrong publication in one step, and the record of what went out stays.

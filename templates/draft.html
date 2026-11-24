@@ -49,8 +49,8 @@
       <div class="round-h"><span>{{$.T.retract_title}}</span></div>
       <p class="small">{{if .Round.Imported}}{{$.T.retract_help_imported}}{{else}}{{$.T.retract_help}}{{end}}</p>
       <form method="post" action="/drafts/{{.Round.ID}}/retract">{{$.CSRF}}
-        <label for="reason">{{$.T.retract_reason}}</label><input id="reason" name="reason" maxlength="200">
-        <label><input type="checkbox" name="confirm"> {{$.T.retract_confirm_label}}</label>
+        <label for="reason">{{$.T.retract_reason}}</label><input id="reason" name="reason" minlength="3" maxlength="200" required>
+        <label><input type="checkbox" name="confirm" required> {{$.T.retract_confirm_label}}</label>
         <button class="secondary danger-text" type="submit">{{$.T.retract}}</button>
       </form>
     </div>

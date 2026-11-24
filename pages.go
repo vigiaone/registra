@@ -461,7 +461,10 @@ func (s *server) handleDiscard(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-const maxRetractReason = 200
+const (
+	minRetractReason = 3
+	maxRetractReason = 200
+)
 
 // handleRetract takes a published round back (decision 0004): the post on the official
 // account is deleted first, and only then the round leaves the public pages. If the delete
@@ -480,7 +483,8 @@ func (s *server) handleRetract(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	reason := strings.TrimSpace(r.PostFormValue("reason"))
-	if r.PostFormValue("confirm") != "on" || !singleLine(reason) || utf8.RuneCountInString(reason) > maxRetractReason {
+	// The form asks for both (required fields); the server holds the same rule for any client.
+	if n := utf8.RuneCountInString(reason); r.PostFormValue("confirm") != "on" || !singleLine(reason) || n < minRetractReason || n > maxRetractReason {
 		s.draftPage(w, r, http.StatusUnprocessableEntity, draftData{Round: rd, Message: "retract_confirm"})
 		return
 	}

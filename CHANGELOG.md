@@ -3,6 +3,12 @@
 All notable changes to updates. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/updates:<version>-<build>`.
 
+## 0.2.1 — 2026-11-24
+
+- Retract now needs a reason (3 to 200 characters) and the confirmation ticked: the button
+  does not send the form without both, and the page explains what is missing. Before, a
+  click without them did nothing and the message was easy to miss.
+
 ## 0.2.0 — 2026-11-24
 
 - Retract a published round. Editors find the latest published rounds on the drafts page;
