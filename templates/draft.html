@@ -1,8 +1,9 @@
 {{template "head" .}}
 {{with .Data}}
-<section class="hero">
+<section class="hero{{if .Editing}} ed-hero{{end}}">
   <p class="kicker">{{$.T.kicker}}</p>
   {{if .New}}<h1>{{$.T.new_round}}</h1>
+  <p class="lede">{{$.T.edit_lede}}</p>
   {{else}}<h1>{{$.T.round}} <em>{{.Round.ID}}</em></h1>
   <p class="lede">{{index $.T (printf "status_%s" .Round.Status)}} · {{$.T.sent_by}} {{.Round.CreatedBy}} · {{date .Round.CreatedAt $.Lang}} {{clock .Round.CreatedAt}}</p>{{end}}
 </section>
@@ -10,11 +11,11 @@
 {{if .Message}}<p class="notice {{if or (eq .Message "saved") (eq .Message "created") (eq .Message "retracted") (eq .Message "retracted_site")}}ok-box{{else}}warn-box{{end}}">{{index $.T (printf "msg_%s" .Message)}}</p>{{end}}
 {{if eq .Round.Status "retracted"}}<p class="notice warn-box">{{$.T.retracted_info}} {{.Round.RetractedBy}} · {{date .Round.RetractedAt $.Lang}} {{clock .Round.RetractedAt}}{{if .Round.RetractedReason}} · {{.Round.RetractedReason}}{{end}}</p>{{end}}
 {{if .Round.LastError}}<p class="notice warn-box">{{$.T.last_error}}: {{.Round.LastError}}</p>{{end}}
-{{if .Errors}}<div class="notice warn-box"><p>{{$.T.fix_these}}</p><ul>
-  {{range .Errors}}<li>{{if .Item}}{{$.T.item}} {{.Item}}, {{end}}{{index $.T (printf "field_%s" .Field)}}: {{index $.T (printf "err_%s" .Code)}}</li>{{end}}
+{{if .Errors}}<div class="notice warn-box" role="alert"><p>{{$.T.fix_these}}</p><ul>
+  {{range .Errors}}<li>{{if eq .Field "items"}}{{index $.T "field_items"}}{{else if .Item}}<a href="#{{if eq .Field "family"}}item_{{else}}{{.Field}}_{{end}}{{add .Item -1}}">{{$.T.item}} {{.Item}}{{if .Name}} ({{.Name}}){{end}}, {{index $.T (printf "field_%s" .Field)}}</a>{{else}}<a href="#{{.Field}}">{{index $.T (printf "field_%s" .Field)}}</a>{{end}}: {{index $.T (printf "err_%s" .Code)}}</li>{{end}}
 </ul></div>{{end}}
 
-{{if not .New}}
+{{if not .Editing}}
 <div class="draft-grid">
   <article class="card round">
     <div class="round-h"><span>{{len .Round.Items}} {{$.T.items}}</span></div>
@@ -25,23 +26,14 @@
       <div class="round-h"><span>{{$.T.preview}}</span><span class="mono{{if .TooLong}} warn-text{{end}}">{{.Chars}} / {{.Max}}</span></div>
       <pre class="preview">{{.Preview}}</pre>
     </div>
-    {{if and $.Editor (or (eq .Round.Status "draft") (eq .Round.Status "publishing"))}}
+    {{if and $.Editor (eq .Round.Status "publishing")}}
     <div class="actions">
       {{if .Posting}}
       <form method="post" action="/drafts/{{.Round.ID}}/publish">{{$.CSRF}}
         <input type="hidden" name="hash" value="{{.Hash}}"><input type="hidden" name="mode" value="mastodon">
-        <button type="submit"{{if .TooLong}} disabled{{end}}>{{if eq .Round.Status "publishing"}}{{$.T.retry_post}}{{else}}{{$.T.publish_both}}{{end}}</button>
+        <button type="submit"{{if .TooLong}} disabled{{end}}>{{$.T.retry_post}}</button>
       </form>
       {{else}}<p class="small">{{$.T.posting_off}}</p>{{end}}
-      {{if eq .Round.Status "draft"}}
-      <form method="post" action="/drafts/{{.Round.ID}}/publish">{{$.CSRF}}
-        <input type="hidden" name="hash" value="{{.Hash}}"><input type="hidden" name="mode" value="site">
-        <button class="secondary" type="submit">{{$.T.publish_site}}</button>
-      </form>
-      <form method="post" action="/drafts/{{.Round.ID}}/discard">{{$.CSRF}}
-        <button class="secondary danger-text" type="submit">{{$.T.discard}}</button>
-      </form>
-      {{end}}
     </div>
     {{end}}
     {{if and $.Editor (eq .Round.Status "published")}}
@@ -59,44 +51,120 @@
 </div>
 {{end}}
 
-{{if and $.Editor (or .New (eq .Round.Status "draft"))}}
-<div class="cat"><h2>{{if .New}}{{$.T.items}}{{else}}{{$.T.edit}}{{end}}</h2><div class="rule"></div></div>
-<form class="card edit" method="post" action="{{if .New}}/drafts{{else}}/drafts/{{.Round.ID}}{{end}}">{{$.CSRF}}
-  <input type="hidden" name="rows" value="{{len .Rows}}">
-  <div class="field-row">
-    <label for="note">{{$.T.field_note}} (pt)</label><input id="note" name="note" value="{{.Round.Note}}" maxlength="500">
-    <label for="note_en">{{$.T.field_note}} (en)</label><input id="note_en" name="note_en" value="{{.Round.NoteEN}}" maxlength="500">
-  </div>
-  {{range $i, $it := .Rows}}
-  <fieldset class="row">
-    <legend>{{$.T.item}} {{add $i 1}}</legend>
-    <label for="name_{{$i}}">{{$.T.field_name}}</label><input id="name_{{$i}}" name="name_{{$i}}" value="{{$it.Name}}" maxlength="60">
-    <label for="component_{{$i}}">{{$.T.field_component}}</label><input id="component_{{$i}}" name="component_{{$i}}" value="{{$it.Component}}" maxlength="60">
-    <label for="app_{{$i}}">{{$.T.field_app}}</label><input id="app_{{$i}}" name="app_{{$i}}" value="{{$it.App}}" maxlength="48">
-    <label for="family_{{$i}}">{{$.T.field_family}}</label>
-    <select id="family_{{$i}}" name="family_{{$i}}">
-      {{range $f := families_list}}<option value="{{$f}}"{{if eq $f $it.Family}} selected{{end}}>{{index $.T (printf "fam_%s" $f)}}</option>{{end}}
-    </select>
-    <label for="from_{{$i}}">{{$.T.field_from}}</label><input id="from_{{$i}}" name="from_{{$i}}" value="{{$it.From}}" maxlength="40">
-    <label for="to_{{$i}}">{{$.T.field_to}}</label><input id="to_{{$i}}" name="to_{{$i}}" value="{{$it.To}}" maxlength="40">
-    <label for="level_{{$i}}">{{$.T.field_level}}</label>
-    <select id="level_{{$i}}" name="level_{{$i}}">
-      <option value="">{{$.T.level_auto}}</option>
-      {{range $l := levels_list}}<option value="{{$l}}"{{if eq $l $it.Level}} selected{{end}}>{{index $.T (printf "level_%s" $l)}}</option>{{end}}
-    </select>
-    <label for="url_{{$i}}">{{$.T.field_url}}</label><input id="url_{{$i}}" name="url_{{$i}}" value="{{$it.URL}}" maxlength="100" placeholder="spdf.bolha.in">
-    <label for="upstream_{{$i}}">{{$.T.field_upstream}}</label><input id="upstream_{{$i}}" name="upstream_{{$i}}" value="{{$it.Upstream}}" maxlength="300" placeholder="https://">
-    <label for="note_{{$i}}">{{$.T.field_note}} (pt)</label><input id="note_{{$i}}" name="note_{{$i}}" value="{{$it.Note}}" maxlength="280">
-    <label for="note_en_{{$i}}">{{$.T.field_note}} (en)</label><input id="note_en_{{$i}}" name="note_en_{{$i}}" value="{{$it.NoteEN}}" maxlength="280">
-    <span class="checks">
-      <label><input type="checkbox" name="security_{{$i}}"{{if $it.Security}} checked{{end}}> {{$.T.security}}</label>
-      <label><input type="checkbox" name="remove_{{$i}}"> {{$.T.remove}}</label>
-    </span>
-  </fieldset>
-  {{end}}
-  <p class="small edit-help">{{$.T.edit_help}}</p>
-  <p class="edit-actions"><button type="submit">{{if .New}}{{$.T.create_draft}}{{else}}{{$.T.save}}{{end}}</button></p>
-</form>
+{{if .Editing}}
+<div class="ed-grid">
+  <form id="edit" class="edit" method="post" action="{{if .New}}/drafts{{else}}/drafts/{{.Round.ID}}{{end}}" autocomplete="off"
+    data-new-item="{{$.T.new_item}}" data-auto="{{$.T.level_auto}}" data-open-all="{{$.T.open_all}}" data-close-all="{{$.T.close_all}}"
+    data-dirty="{{$.T.dirty_state}}"{{if .Errors}} data-unsaved{{end}}>{{$.CSRF}}
+    <input type="hidden" name="rows" value="{{len .Rows}}">
+    <div class="ed-h"><h2>{{$.T.items_title}}</h2><button class="link-btn" type="button" id="toggle-all" hidden>{{$.T.open_all}}</button></div>
+    <div class="ed-items" id="items">
+      {{range $i, $row := .Rows}}{{template "edit-item" (dict "I" $i "R" $row "T" $.T)}}{{end}}
+    </div>
+    <template id="item-tpl">{{template "edit-item" (dict "I" "NNN" "R" .BlankRow "T" $.T)}}</template>
+    <button class="add" type="button" id="add" data-max="{{.MaxItems}}" hidden>{{$.T.add_item}}</button>
+    <p class="hint" id="add-max" hidden>{{$.T.max_items_hint}}</p>
+    <div class="ed-h"><h2>{{$.T.round_note}}</h2><span class="hint">{{$.T.round_note_help}}</span></div>
+    <div class="card ed-note"><div class="cols">
+      {{$e := errs_of .Errors}}
+      {{template "edit-field" (dict "N" "note" "I" "" "L" $.T.in_pt "V" .Round.Note "Max" 500 "C" "s3" "Area" true "P" "" "Err" (index $e "note") "T" $.T)}}
+      {{template "edit-field" (dict "N" "note_en" "I" "" "L" $.T.in_en "V" .Round.NoteEN "Max" 500 "C" "s3" "Area" true "P" $.T.note_fallback "Err" (index $e "note_en") "T" $.T)}}
+    </div></div>
+    <div class="savebar" id="savebar" hidden><span>{{$.T.dirty_state}}</span><button type="submit">{{$.T.save}}</button></div>
+    <datalist id="known">
+      {{range .Known}}<option value="{{.Name}}" label="{{.Component}}" data-component="{{.Component}}" data-app="{{.App}}" data-family="{{.Family}}" data-to="{{.To}}" data-url="{{.URL}}"></option>
+      {{end}}</datalist>
+  </form>
+  <aside class="ed-side">
+    <div class="card">
+      <div class="round-h"><span>{{$.T.preview}}</span><span class="mono{{if .TooLong}} warn-text{{end}}" id="chars" data-max="{{.Max}}">{{.Chars}} / {{.Max}}</span></div>
+      <pre class="preview" id="preview" data-link="{{if not .New}}{{.Link}}{{end}}" data-empty="{{$.T.empty_preview}}">{{if .New}}{{$.T.empty_preview}}{{else}}{{.Preview}}{{end}}</pre>
+    </div>
+    <p class="state" id="state" role="status" data-saved="{{if .New}}{{$.T.new_state}}{{else}}{{$.T.saved_state}}{{end}}"><i></i><span>{{if .New}}{{$.T.new_state}}{{else}}{{$.T.save_first}}{{end}}</span></p>
+    <div class="acts">
+      <button id="save" form="edit" type="submit"{{if not .New}} class="secondary"{{end}}>{{if .New}}{{$.T.create_draft}}{{else}}{{$.T.save}}{{end}}</button>
+      {{if and (not .New) (not .Errors)}}
+      {{if .Posting}}
+      <form method="post" action="/drafts/{{.Round.ID}}/publish">{{$.CSRF}}
+        <input type="hidden" name="hash" value="{{.Hash}}"><input type="hidden" name="mode" value="mastodon">
+        <button class="publish" type="submit"{{if .TooLong}} disabled data-off{{end}}>{{$.T.publish_both}}</button>
+      </form>
+      {{else}}<p class="small">{{$.T.posting_off}}</p>{{end}}
+      <form method="post" action="/drafts/{{.Round.ID}}/publish">{{$.CSRF}}
+        <input type="hidden" name="hash" value="{{.Hash}}"><input type="hidden" name="mode" value="site">
+        <button class="secondary publish" type="submit">{{$.T.publish_site}}</button>
+      </form>
+      {{end}}
+      {{if not .New}}
+      <form method="post" action="/drafts/{{.Round.ID}}/discard">{{$.CSRF}}
+        <button class="link-btn danger-text" type="submit">{{$.T.discard}}</button>
+      </form>
+      {{end}}
+    </div>
+  </aside>
+</div>
+<script src="/assets/draft.js?v={{$.Version}}" defer></script>
 {{end}}
 {{end}}
 {{template "foot" .}}
+
+{{/* One field of the edit form: N name, I row ("" = the round), L label, V value, Max, C column class. */}}
+{{define "edit-field"}}{{$id := .N}}{{if ne (print .I) ""}}{{$id = printf "%s_%v" .N .I}}{{end}}<div class="f {{.C}}">
+  <label for="{{$id}}"><span>{{.L}}</span>{{if .Area}}<em data-count="{{.Max}}"></em>{{else if .Opt}}<em>{{.T.optional}}</em>{{end}}</label>
+  {{if .Area}}<textarea id="{{$id}}" name="{{$id}}" rows="2" maxlength="{{.Max}}" placeholder="{{.P}}" data-f="{{.N}}"{{if .Err}} aria-invalid="true" aria-describedby="{{$id}}_err"{{end}}>{{.V}}</textarea>
+  {{else}}<input id="{{$id}}" name="{{$id}}" value="{{.V}}" maxlength="{{.Max}}" placeholder="{{.P}}" data-f="{{.N}}"{{if .Mono}} class="mono-in" spellcheck="false" autocapitalize="off"{{end}}{{if .List}} list="known"{{end}}{{if .Err}} aria-invalid="true" aria-describedby="{{$id}}_err"{{end}}>
+  {{end}}{{if .Err}}<p class="err" id="{{$id}}_err">{{index .T (printf "err_%s" .Err)}}</p>{{end}}
+</div>{{end}}
+
+{{define "edit-item"}}{{$i := .I}}{{$r := .R}}{{$t := .T}}{{$err := .R.Errs}}<div class="ed-item" data-row="{{$i}}"{{if $r.Blank}} data-blank{{end}}>
+<details class="card it fam-{{$r.Family}}{{if $err}} bad{{end}}" id="item_{{$i}}"{{if $r.Open}} open{{end}}>
+  <summary>
+    <span class="sum">
+      <span><b data-s="name">{{if $r.Name}}{{$r.Name}}{{else}}{{$t.new_item}}{{end}}</b> <small data-s="component">{{if $r.Component}}({{$r.Component}}){{end}}</small></span>
+      <span class="it-meta">
+        <span class="pill fam fam-{{$r.Family}}" data-s="family">{{index $t (printf "fam_%s" $r.Family)}}</span>
+        <span class="pill{{if eq $r.Level "major"}} warn{{else if eq $r.Level "minor"}} info{{end}}" data-s="level"{{if not $r.Level}} hidden{{end}}>{{$r.Level}}</span>
+        <span class="pill danger" data-s="security"{{if not $r.Security}} hidden{{end}}>{{$t.security}}</span>
+        <span class="host" data-s="url">{{$r.URL}}</span>
+      </span>
+    </span>
+    <span class="ver" data-s="ver"{{if not (or $r.From $r.To)}} hidden{{end}}><s>{{$r.From}}</s> → <b>{{$r.To}}</b></span>
+    <svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+  </summary>
+  <div class="body">
+    <fieldset class="grp"><legend>{{$t.in_post}}</legend><div class="cols">
+      {{template "edit-field" (dict "N" "name" "I" $i "L" $t.field_name "V" $r.Name "Max" 60 "C" "s4" "P" $t.name_hint "List" true "Err" (index $err "name") "T" $t)}}
+      {{template "edit-field" (dict "N" "component" "I" $i "L" $t.field_component "V" $r.Component "Max" 60 "C" "s2" "P" "web UI" "Opt" true "Err" (index $err "component") "T" $t)}}
+      {{template "edit-field" (dict "N" "from" "I" $i "L" $t.field_from "V" $r.From "Max" 40 "C" "s2 half" "P" "" "Mono" true "Err" (index $err "from") "T" $t)}}
+      {{template "edit-field" (dict "N" "to" "I" $i "L" $t.field_to "V" $r.To "Max" 40 "C" "s2 half" "P" "" "Mono" true "Err" (index $err "to") "T" $t)}}
+      <div class="f s2" role="radiogroup" aria-labelledby="family_{{$i}}_l">
+        <span class="lab" id="family_{{$i}}_l">{{$t.field_family}}</span>
+        <div class="seg">{{range $f := families_list}}<label><input type="radio" name="family_{{$i}}" value="{{$f}}" data-f="family" data-title="{{section_of $f}}" data-label="{{index $t (printf "fam_%s" $f)}}"{{if eq $f $r.Family}} checked{{end}}>{{index $t (printf "seg_%s" $f)}}</label>{{end}}</div>
+        {{with index $err "family"}}<p class="err">{{index $t (printf "err_%s" .)}}</p>{{end}}
+      </div>
+      {{template "edit-field" (dict "N" "url" "I" $i "L" $t.field_url "V" $r.URL "Max" 100 "C" "s6" "P" "spdf.bolha.in" "Opt" true "Err" (index $err "url") "T" $t)}}
+      <p class="hint s6 cofre-hint" hidden>{{$t.cofre_hint}}</p>
+    </div></fieldset>
+    <fieldset class="grp"><legend>{{$t.site_only}}</legend><div class="cols">
+      <div class="f s3"><label for="level_{{$i}}"><span>{{$t.field_level}}</span></label>
+        <select id="level_{{$i}}" name="level_{{$i}}" data-f="level"{{if index $err "level"}} aria-invalid="true"{{end}}>
+          <option value="">{{$t.level_auto}}</option>
+          {{range $l := levels_list}}<option value="{{$l}}"{{if eq $l $r.Level}} selected{{end}}>{{index $t (printf "level_%s" $l)}}</option>{{end}}
+        </select>
+        {{with index $err "level"}}<p class="err">{{index $t (printf "err_%s" .)}}</p>{{end}}</div>
+      <div class="f s3"><span class="lab">{{$t.field_security}}</span><label class="chk"><input type="checkbox" name="security_{{$i}}" data-f="security"{{if $r.Security}} checked{{end}}> {{$t.security_fix}}</label></div>
+      {{template "edit-field" (dict "N" "note" "I" $i "L" $t.note_pt "V" $r.Note "Max" 280 "C" "s3" "P" "" "Area" true "Err" (index $err "note") "T" $t)}}
+      {{template "edit-field" (dict "N" "note_en" "I" $i "L" $t.field_note_en "V" $r.NoteEN "Max" 280 "C" "s3" "P" $t.note_fallback "Area" true "Err" (index $err "note_en") "T" $t)}}
+      {{template "edit-field" (dict "N" "upstream" "I" $i "L" $t.field_upstream "V" $r.Upstream "Max" 300 "C" "s4" "P" "https://" "Opt" true "Err" (index $err "upstream") "T" $t)}}
+      {{template "edit-field" (dict "N" "app" "I" $i "L" $t.field_app "V" $r.App "Max" 48 "C" "s2" "P" "" "Mono" true "Err" (index $err "app") "T" $t)}}
+    </div></fieldset>
+    <div class="it-foot">
+      <label class="rm"><input type="checkbox" name="remove_{{$i}}" data-f="remove"{{if $r.Remove}} checked{{end}}> {{$t.remove_item}}</label>
+      <button class="link-btn rm-btn danger-text" type="button" hidden>{{$t.remove_item}}</button>
+      <button class="link-btn close-btn" type="button" hidden>{{$t.close}}</button>
+    </div>
+  </div>
+</details>
+<div class="gone" hidden><span><b data-s="name">{{$r.Name}}</b> {{$t.will_remove}}</span><button class="link-btn undo-btn" type="button">{{$t.undo}}</button></div>
+</div>
+{{end}}

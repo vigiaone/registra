@@ -33,7 +33,7 @@ Run it: `go run .` and open http://127.0.0.1:8080. Settings are UPDATES_* variab
 | `version.go` | version `X.Y.Z-BUILD` from `VERSION` + CI build number; releases from `CHANGELOG.md` |
 | `internal/relnotes/` | copy of open/gcn/relnotes (update with its `sync.sh`, never by hand) |
 | `templates/` | `base.html` (head/foot, the item and legend blocks), one file per page, `error.html` |
-| `assets/` | `style.css` (copy from open/gcn/ui, never edited here); `updates.css` for the app's rules; nothing inline |
+| `assets/` | `style.css` (copy from open/gcn/ui, never edited here); `updates.css` for the app's rules; `draft.js` for the draft editor (optional: the form works without it; its `toot`/`levelOf` mirror `toot.go`/`model.go`, change both together); nothing inline |
 | `VISUAL.md` | the visual standard (copy from open/gcn/ui) |
 | `*_test.go`, `testdata/` | tests; the 35 real posts and the three published on 2026-11-22 (golden) |
 | `.gitlab-ci.yml` | shared security stage + test job + image build on `main` |

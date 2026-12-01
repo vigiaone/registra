@@ -854,6 +854,59 @@ func TestEditDraft(t *testing.T) {
 	}
 }
 
+// The edit form keeps what was typed when a save is refused: the error at its field in the
+// right row, the removal still marked, the notes on one line.
+func TestEditFormErrors(t *testing.T) {
+	f := newFixture(t, true)
+	d := f.draft(today[2])
+	c := f.login("Magos")
+	_, csrf, cc := f.draftForm(d.ID, c)
+	form := url.Values{"csrf": {csrf}, "rows": {"4"},
+		"app_0": {"a"}, "name_0": {"Alfa"}, "family_0": {"bolha"}, "from_0": {"1"}, "to_0": {"2"}, "remove_0": {"on"},
+		"app_3": {"b"}, "name_3": {"Beta"}, "family_3": {"gcn"}, "from_3": {"1 0"}, "to_3": {"2"}, "note_3": {"uma\r\nnota"},
+	}
+	w := f.post("/drafts/"+d.ID, form, "same-origin", c, cc)
+	body := w.Body.String()
+	if w.Code != 422 {
+		t.Fatalf("save: %d", w.Code)
+	}
+	for _, want := range []string{`href="#from_1"`, `id="from_1_err"`, `name="remove_0" data-f="remove" checked`, "uma nota", " data-unsaved"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("missing %q", want)
+		}
+	}
+	for _, bad := range []string{`id="from_0_err"`, `/publish"`} {
+		if strings.Contains(body, bad) {
+			t.Errorf("unexpected %q", bad)
+		}
+	}
+	form.Set("from_3", "1.0")
+	if w := f.post("/drafts/"+d.ID, form, "same-origin", c, cc); w.Code != 303 {
+		t.Fatalf("save: %d", w.Code)
+	}
+	rd, _ := f.s.st.get(context.Background(), d.ID)
+	if len(rd.Items) != 1 || rd.Items[0].App != "b" || rd.Items[0].Note != "uma nota" {
+		t.Fatalf("saved: %+v", rd.Items)
+	}
+}
+
+// The form suggests published services only, each name and part once, newest first.
+func TestKnownServices(t *testing.T) {
+	f := newFixture(t, true)
+	ctx := context.Background()
+	f.s.st.publishSiteOnly(ctx, f.draft(Round{Items: []Item{{App: "a", Name: "Alfa", Family: "gcn", From: "1.0", To: "1.1", URL: "a.bolha.in"}}}).ID, "x", f.s.now())
+	f.s.st.publishSiteOnly(ctx, f.draft(Round{Items: []Item{{App: "a", Name: "Alfa", Family: "gcn", From: "1.1", To: "1.2"}}}).ID, "x", f.s.now().Add(time.Hour))
+	f.draft(Round{Items: []Item{{App: "s", Name: "Secreto", Family: "gcn", From: "1", To: "2"}}})
+	got, err := f.s.st.known(ctx)
+	if err != nil || len(got) != 1 || got[0].To != "1.2" {
+		t.Fatalf("known: %+v %v", got, err)
+	}
+	c := f.login("Magos")
+	if body := f.get("/drafts/new", c).Body.String(); !strings.Contains(body, `data-to="1.2"`) || strings.Contains(body, "Secreto") {
+		t.Error("the form does not suggest exactly the published services")
+	}
+}
+
 // ---------------------------------------------------------------- import
 
 func TestImportIsIdempotentAndNeverPosts(t *testing.T) {

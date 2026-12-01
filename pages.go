@@ -163,7 +163,8 @@ func (s *server) handleDrafts(w http.ResponseWriter, r *http.Request) {
 }
 
 type errView struct {
-	Item  int // 1-based; 0 = the round
+	Item  int // 1-based row of the form; 0 = the round
+	Name  string
 	Field string
 	Code  string
 }
@@ -171,15 +172,41 @@ type errView struct {
 type draftData struct {
 	Round   Round
 	New     bool
-	Rows    []Item // the form: the items and one empty row
+	Rows    []formRow   // the form: the items and one empty row
+	Known   []knownItem // published services, to fill a new item from its name
+	Editing bool        // the form is on the page (an editor, a draft or a new round)
 	Errors  []errView
 	Message string // a key in T: saved, changed, post_failed...
 	Preview string
+	Link    string // the round's page, at the end of the post
 	Hash    string
 	Chars   int
 	Max     int
 	TooLong bool
 	Posting bool // a Mastodon token is configured
+}
+
+// formRow is one item of the edit form, as it was typed.
+type formRow struct {
+	Item
+	Remove bool              // marked to leave the round on save
+	Blank  bool              // the empty row a page without JavaScript adds items with
+	Open   bool              // shown unfolded
+	Errs   map[string]string // field -> error code
+}
+
+func blankRow() formRow { return formRow{Item: Item{Family: "bolha"}, Blank: true} }
+
+// BlankRow and MaxItems are what the form's script adds an item with.
+func (d draftData) BlankRow() formRow { r := blankRow(); r.Open = true; return r }
+func (d draftData) MaxItems() int     { return maxItems }
+
+func formRows(items []Item) []formRow {
+	rows := make([]formRow, len(items))
+	for i, it := range items {
+		rows[i].Item = it
+	}
+	return rows
 }
 
 func (s *server) link(id string) string {
@@ -191,10 +218,12 @@ func (s *server) link(id string) string {
 
 func (s *server) draftPage(w http.ResponseWriter, r *http.Request, status int, d draftData) {
 	if d.Rows == nil {
-		d.Rows = append(append([]Item{}, d.Round.Items...), Item{Family: "bolha"})
+		d.Rows = append(formRows(d.Round.Items), blankRow())
+		d.Rows[0].Open = true
 	}
 	if !d.New {
-		d.Preview = toot(d.Round, s.link(d.Round.ID))
+		d.Link = s.link(d.Round.ID)
+		d.Preview = toot(d.Round, d.Link)
 		d.Hash = roundHash(d.Round, d.Preview)
 		d.Chars = utf8.RuneCountInString(d.Preview)
 	}
@@ -203,6 +232,15 @@ func (s *server) draftPage(w http.ResponseWriter, r *http.Request, status int, d
 	d.Posting = s.masto.enabled()
 	p := s.newPage(w, r)
 	s.private(w, r, &p)
+	d.Editing = p.Editor && (d.New || d.Round.Status == statusDraft)
+	if d.Editing {
+		known, err := s.st.known(r.Context())
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		d.Known = known
+	}
 	p.Data = d
 	s.render(w, status, "draft.html", p)
 }
@@ -241,32 +279,58 @@ func (s *server) handleDraft(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) handleNewDraft(w http.ResponseWriter, r *http.Request) {
-	s.draftPage(w, r, http.StatusOK, draftData{New: true, Rows: []Item{{Family: "bolha"}, {Family: "bolha"}, {Family: "bolha"}}})
+	rows := []formRow{blankRow(), blankRow(), blankRow()}
+	rows[0].Open = true
+	s.draftPage(w, r, http.StatusOK, draftData{New: true, Rows: rows})
 }
 
+// oneLine turns the line breaks a textarea allows into spaces: a note is one line.
+var oneLine = strings.NewReplacer("\r\n", " ", "\n", " ", "\r", " ").Replace
+
 // readForm reads the draft form: note, note_en and rows of indexed fields (app_0, name_0...).
-// Empty rows and rows marked for removal are dropped.
-func readForm(r *http.Request) (Round, []Item) {
-	var rd Round
-	rd.Note, rd.NoteEN = r.PostFormValue("note"), r.PostFormValue("note_en")
+// Empty rows and rows marked for removal are dropped. at[i] is the row item i came from.
+func readForm(r *http.Request) (rd Round, rows []formRow, at []int) {
+	rd.Note, rd.NoteEN = oneLine(r.PostFormValue("note")), oneLine(r.PostFormValue("note_en"))
 	n, _ := strconv.Atoi(r.PostFormValue("rows"))
-	n = min(max(n, 0), maxItems+5)
-	var rows []Item
+	n = min(max(n, 0), maxRows)
 	for i := 0; i < n; i++ {
 		v := func(f string) string { return r.PostFormValue(fmt.Sprintf("%s_%d", f, i)) }
 		it := Item{App: v("app"), Name: v("name"), Component: v("component"), Family: v("family"),
 			From: v("from"), To: v("to"), Level: v("level"), Security: v("security") == "on",
-			Note: v("note"), NoteEN: v("note_en"), URL: v("url"), Upstream: v("upstream")}
-		rows = append(rows, it)
-		if v("remove") == "on" {
+			Note: oneLine(v("note")), NoteEN: oneLine(v("note_en")), URL: v("url"), Upstream: v("upstream")}
+		if strings.TrimSpace(it.App+it.Name+it.Component+it.From+it.To+it.URL+it.Upstream+it.Note+it.NoteEN) == "" {
 			continue
 		}
-		if strings.TrimSpace(it.App+it.Name+it.From+it.To+it.URL+it.Note) == "" {
-			continue
+		row := formRow{Item: it, Remove: v("remove") == "on"}
+		rows = append(rows, row)
+		if !row.Remove {
+			rd.Items = append(rd.Items, it)
+			at = append(at, len(rows)-1)
 		}
-		rd.Items = append(rd.Items, it)
 	}
-	return rd, rows
+	return rd, rows, at
+}
+
+// rejectForm shows the form again as it was typed, each error at its field.
+func (s *server) rejectForm(w http.ResponseWriter, r *http.Request, d draftData, rows []formRow, at []int, errs []FieldError) {
+	d.Errors = toErrViews(errs)
+	for k, e := range errs {
+		if e.Item < 0 {
+			continue
+		}
+		i := at[e.Item]
+		d.Errors[k].Item, d.Errors[k].Name = i+1, rows[i].Name
+		if rows[i].Errs == nil {
+			rows[i].Errs = map[string]string{}
+		}
+		rows[i].Errs[e.Field] = e.Code
+		rows[i].Open = true
+	}
+	d.Rows = append(rows, blankRow())
+	if len(rows) == 0 {
+		d.Rows[0].Open = true
+	}
+	s.draftPage(w, r, http.StatusUnprocessableEntity, d)
 }
 
 func toErrViews(errs []FieldError) []errView {
@@ -286,9 +350,9 @@ func (s *server) actor(r *http.Request) string {
 
 func (s *server) handleCreateDraft(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 256<<10)
-	rd, rows := readForm(r)
+	rd, rows, at := readForm(r)
 	if errs := validate(&rd); len(errs) > 0 {
-		s.draftPage(w, r, http.StatusUnprocessableEntity, draftData{New: true, Round: rd, Rows: append(rows, Item{Family: "bolha"}), Errors: toErrViews(errs)})
+		s.rejectForm(w, r, draftData{New: true, Round: rd}, rows, at, errs)
 		return
 	}
 	rd.Status, rd.CreatedAt, rd.CreatedBy = statusDraft, s.now(), s.actor(r)
@@ -307,14 +371,14 @@ func (s *server) handleSaveDraft(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	in, rows := readForm(r)
+	in, rows, at := readForm(r)
 	in.ID, in.Status, in.CreatedAt, in.CreatedBy = cur.ID, cur.Status, cur.CreatedAt, cur.CreatedBy
 	if cur.Status != statusDraft {
 		s.draftPage(w, r, http.StatusConflict, draftData{Round: cur, Message: "not_draft"})
 		return
 	}
 	if errs := validate(&in); len(errs) > 0 {
-		s.draftPage(w, r, http.StatusUnprocessableEntity, draftData{Round: in, Rows: append(rows, Item{Family: "bolha"}), Errors: toErrViews(errs)})
+		s.rejectForm(w, r, draftData{Round: in}, rows, at, errs)
 		return
 	}
 	switch err := s.st.update(r.Context(), cur.ID, in); {
@@ -462,6 +526,7 @@ func (s *server) handleDiscard(w http.ResponseWriter, r *http.Request) {
 }
 
 const (
+	maxRows          = maxItems + 5 // rows the form may carry (removed ones included)
 	minRetractReason = 3
 	maxRetractReason = 200
 )

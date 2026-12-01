@@ -466,6 +466,35 @@ func (s *store) apps(ctx context.Context) ([]appSummary, error) {
 	return out, rows.Err()
 }
 
+// knownItem is the latest published state of a service (or of one part of it).
+type knownItem struct{ Name, Component, App, Family, To, URL string }
+
+// known lists the published services, each name and part once with its newest values: the
+// edit form fills a new item from them.
+func (s *store) known(ctx context.Context) ([]knownItem, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT i.name, i.component, i.app, i.family, i.to_v, i.url
+		FROM items i JOIN rounds r ON r.id = i.round_id
+		WHERE r.status = 'published' AND i.raw = 0
+		ORDER BY r.published_at DESC, r.id DESC, i.pos LIMIT 2000`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	seen := map[[2]string]bool{}
+	var out []knownItem
+	for rows.Next() {
+		var k knownItem
+		if err := rows.Scan(&k.Name, &k.Component, &k.App, &k.Family, &k.To, &k.URL); err != nil {
+			return nil, err
+		}
+		if id := [2]string{k.Name, k.Component}; !seen[id] {
+			seen[id] = true
+			out = append(out, k)
+		}
+	}
+	return out, rows.Err()
+}
+
 // stats for the home page: items in the last 7 days, security fixes in the last 30, rounds.
 type stats struct{ Week, Security, Rounds int }
 

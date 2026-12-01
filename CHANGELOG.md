@@ -3,6 +3,19 @@
 All notable changes to updates. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/updates:<version>-<build>`.
 
+## 0.3.0 — 2026-11-30
+
+- New edit screen for drafts. Each item is one card that opens into its form, with the fields
+  that go in the post apart from the ones only the site shows. Every label sits on its field.
+- The preview follows what you type, next to the items. Unsaved changes block the publish
+  buttons until you save. (Before, publishing with unsaved changes sent the old version.)
+- A new item fills its identifier, family, address and previous version from the services
+  already published. Items can be added one by one and a removal can be undone.
+- Errors show at the field. An item marked for removal stays marked when the save is refused,
+  and the error names the right item.
+- The automatic level follows the versions when they change.
+- Notes take several lines in the form; line breaks are saved as spaces.
+
 ## 0.2.1 — 2026-11-24
 
 - Retract now needs a reason (3 to 200 characters) and the confirmation ticked: the button
