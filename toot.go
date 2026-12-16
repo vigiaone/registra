@@ -19,7 +19,11 @@ import (
 //
 // One section per family (Bolha, GCN, then Bolha + GCN). An item with an address shows the
 // versions on its line and the address below; one without (the vaults never have one) shows
-// the versions below. A link to the round on the site closes the post.
+// the versions below. A link to the round on the site follows, and the #bolhaverso tag, the
+// house tag on every post of the official accounts, closes the post.
+
+// tag closes every post: the official accounts always carry it.
+const tag = "#bolhaverso"
 
 var sections = []struct{ family, title string }{
 	{"bolha", "Bolha Updates"},
@@ -74,7 +78,7 @@ func toot(r Round, link string) string {
 	if link != "" {
 		out += "\n\n" + link
 	}
-	return out
+	return out + "\n\n" + tag
 }
 
 // roundHash binds a publish form to what the page showed: the post's text and everything

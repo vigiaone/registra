@@ -581,7 +581,7 @@ func TestAPIDrafts(t *testing.T) {
 		Chars                    int
 	}
 	json.Unmarshal(w.Body.Bytes(), &out)
-	if out.ID != "2026-11-22-01" || out.Status != "draft" || !strings.HasSuffix(out.Preview, "https://updates.test/r/2026-11-22-01") {
+	if out.ID != "2026-11-22-01" || out.Status != "draft" || !strings.HasSuffix(out.Preview, "https://updates.test/r/2026-11-22-01\n\n"+tag) {
 		t.Fatalf("answer: %+v", out)
 	}
 	rd, _ := f.s.st.get(context.Background(), out.ID)
@@ -649,7 +649,7 @@ func TestPublishToMastodon(t *testing.T) {
 		t.Fatalf("%d posts", f.masto.postCount())
 	}
 	p := f.masto.posts[0]
-	want := golden(t, "toot-02.md") + "\n\nhttps://updates.test/r/" + d.ID
+	want := golden(t, "toot-02.md") + "\n\nhttps://updates.test/r/" + d.ID + "\n\n#bolhaverso"
 	if p.Get("status") != want || p.Get("content_type") != "text/markdown" || p.Get("visibility") != "public" || f.masto.keys[0] != "updates-"+d.ID {
 		t.Errorf("post: %q %v key %q", p.Get("status"), p, f.masto.keys[0])
 	}

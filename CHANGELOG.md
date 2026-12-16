@@ -3,6 +3,12 @@
 All notable changes to updates. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/updates:<version>-<build>`.
 
+## 0.4.1 — 2026-12-16
+
+### Changed
+- Every post on @atualizacoes ends with the `#bolhaverso` tag, after the link to the round:
+  the official accounts always carry the house tag.
+
 ## 0.4.0 — 2026-12-16
 
 ### Added

@@ -30,7 +30,7 @@ publish:
 
 - **Publish to the site and Mastodon**: posts the previewed text on @atualizacoes and publishes
   the round. The text is the house format (`## Bolha Updates`, `## GCN Updates`, the address in
-  a sub-item, the vaults without one) plus a link to the round.
+  a sub-item, the vaults without one), a link to the round and the `#bolhaverso` tag.
 - **Publish to the site only**, or **Discard**.
 - **Retract** a published round (listed under "Recently published" on the drafts page): it
   leaves every public page and feed and its @atualizacoes post is deleted; the record stays on
