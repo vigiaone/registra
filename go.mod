@@ -3,7 +3,7 @@ module gitlab.gutocarvalho.net/open/bolha/updates
 go 1.26.0
 
 require (
-	gitlab.gutocarvalho.net/open/gcn/goweb v0.7.0
+	gitlab.gutocarvalho.net/open/gcn/goweb v0.9.0
 	golang.org/x/net v0.63.0
 )
 

@@ -267,6 +267,16 @@ func (s *store) published(ctx context.Context, f string, limit, offset int) ([]R
 	return rs, nil
 }
 
+// countPublished is how many published rounds have an item that matches the filter.
+func (s *store) countPublished(ctx context.Context, f string) (int, error) {
+	cond, args := filterSQL(f)
+	var n int
+	// #nosec G202 -- cond is one of filterSQL's constant fragments; its value goes as an argument
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM rounds r WHERE r.status = 'published'
+		AND EXISTS (SELECT 1 FROM items i WHERE i.round_id = r.id`+cond+`)`, args...).Scan(&n)
+	return n, err
+}
+
 // drafts lists the rounds still waiting for a person (drafts, and posts that were interrupted).
 func (s *store) drafts(ctx context.Context) ([]Round, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT `+roundCols+` FROM rounds r WHERE r.status IN ('draft','publishing')

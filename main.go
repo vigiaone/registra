@@ -136,7 +136,9 @@ func parseTemplates() (*template.Template, error) {
 }
 
 func draftTokens(dataDir string) *auth.Tokens {
-	return &auth.Tokens{Path: filepath.Join(dataDir, "draft-tokens.json"), Prefix: "updates"}
+	// A file of single-purpose tokens: the ones made before 0.4.0 have no scopes and take
+	// drafts:write; new ones store it (goweb 0.9.0).
+	return &auth.Tokens{Path: filepath.Join(dataDir, "draft-tokens.json"), Prefix: "updates", DefaultScopes: []string{scopeDrafts}}
 }
 
 func newServer(cfg config, st *store, tmpl *template.Template) (*server, error) {

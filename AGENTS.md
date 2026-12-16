@@ -25,7 +25,8 @@ Run it: `go run .` and open http://127.0.0.1:8080. Settings are UPDATES_* variab
 | `store.go` | SQLite (goweb/sqlitekit): rounds, items, the status transitions, public queries |
 | `server.go` | routes, security headers, cache rules, panic recovery, rendering |
 | `pages.go` | public pages and the draft pages (edit, publish, discard, retract) |
-| `api.go` | `POST /api/drafts` for agents (draft tokens) |
+| `api.go` | the API on goweb's `api.Router`: public reads (rounds, apps, health) and `POST /api/v1/drafts` (`RequireScope` drafts:write; `/api/drafts` alias until 0.5.0) |
+| `openapi.yaml` | the API's contract (OpenAPI 3.1), embedded and served at `/api/v1/openapi.json`; `TestAPIContract` holds it against the routes: change both together |
 | `feeds.go` | Atom and JSON Feed |
 | `mastodon.go` | posting to the official account and reading timelines |
 | `importer.go` | the "Updates" posts already on Mastodon → rounds |

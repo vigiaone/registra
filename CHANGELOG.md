@@ -3,6 +3,21 @@
 All notable changes to updates. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/updates:<version>-<build>`.
 
+## 0.4.0 — 2026-12-16
+
+### Added
+- **A documented API**: `openapi.yaml` (OpenAPI 3.1), served at `/api/v1/openapi.json`, in the
+  same style as cve-watch and atualiza. Public reads of what the site shows:
+  `GET /api/v1/rounds` (filter, paging, total), `/api/v1/rounds/{id}`, `/api/v1/apps`,
+  `/api/v1/apps/{app}` and `/api/v1/health`.
+
+### Changed
+- Drafts move to `POST /api/v1/drafts`, for tokens with the `drafts:write` scope (the tokens
+  made before keep working). `POST /api/drafts` still works until 0.5.0.
+- API errors carry a short `message`; in `fields`, a field of the round itself has no `item`
+  (it was `-1`).
+- open/gcn/goweb 0.7.0 → 0.9.0.
+
 ## 0.3.0 — 2026-11-30
 
 - New edit screen for drafts. Each item is one card that opens into its form, with the fields

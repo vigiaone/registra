@@ -39,10 +39,29 @@ publish:
 The post goes out exactly as previewed: if the round changed after the page was opened, nothing
 is posted and the page shows the new text.
 
+## API
+
+Every app of the family (cve-watch, atualiza, updates) speaks the same JSON API style, from
+open/gcn/goweb's `api` package. **The contract is [`openapi.yaml`](openapi.yaml)** (OpenAPI 3.1),
+also served at `GET /api/v1/openapi.json`; a test fails when a route and the document differ
+([decision 0005](docs/decisions/0005-api-v1-openapi.md)).
+
+| Route | Who | Returns |
+|---|---|---|
+| `GET /api/v1/rounds?filter=bolha\|gcn\|sec&limit=&offset=` | public | published rounds, newest first, with `total` |
+| `GET /api/v1/rounds/{id}` | public | one published round |
+| `GET /api/v1/apps` | public | every app with its latest version |
+| `GET /api/v1/apps/{app}` | public | every published version of one app |
+| `GET /api/v1/health` | public | `app`, `version`, `status` (ok/degraded/down), `checks` |
+| `POST /api/v1/drafts` | token with `drafts:write` | creates a draft (below) |
+
+Reads show what the site shows: published rounds only, never a draft or who published.
+Errors are `{"error": "<code>", "message": "...", "fields": [...]}`; times are RFC 3339 UTC.
+
 ## Sending a draft (API)
 
 ```sh
-curl -sS https://updates.bolha.io/api/drafts \
+curl -sS https://updates.bolha.io/api/v1/drafts \
   -H "Authorization: Bearer $UPDATES_DRAFT_TOKEN" -H 'Content-Type: application/json' \
   -d '{"items":[{"app":"memos","name":"Memos","family":"gcn","from":"26.11.1","to":"26.11.2",
        "url":"memos.gutocarvalho.net"},
@@ -55,8 +74,9 @@ The answer (201) has the round's `id`, its draft page and the `preview` of the p
 per item: `app` (a slug that groups the history), `name`, `component` (a part of a multi-part
 app), `family` (`bolha`, `gcn`, `both`), `from`, `to`, `level` (`patch`, `minor`, `major`,
 `rebuild`; computed from the versions when left out), `security`, `note`, `note_en`, `url`
-(the host, without `https://`), `upstream` (https). A refusal (422) lists the fields to fix.
-A draft token only creates drafts; it never publishes or opens a page. Tokens:
+(the host, without `https://`), `upstream` (https). A refusal (422) lists the fields to fix
+(`item` counts from 0). A draft token holds the `drafts:write` scope and only creates drafts;
+it never publishes or opens a page. `POST /api/drafts` (before 0.4.0) still works until 0.5.0. Tokens:
 `updates token add <name> [--days N]`, `updates token list`, `updates token revoke <id>`.
 
 ## Testing and security
@@ -111,7 +131,7 @@ whoever wrote it. Here the data is structured and the post is generated from it.
 
 **How it works.**
 
-1. At the end of an upgrade, the agent sends the round to `POST /api/drafts` with a draft
+1. At the end of an upgrade, the agent sends the round to `POST /api/v1/drafts` with a draft
    token. It is checked and stored as a draft ([decision 0003](docs/decisions/0003-draft-tokens-and-publishing.md)).
 2. An editor opens `/drafts/<id>`, edits if needed, and publishes. The round is locked, read
    again, compared with the preview's hash and posted with the round id as idempotency key. If

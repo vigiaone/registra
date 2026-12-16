@@ -71,8 +71,8 @@ func (s *server) routes() http.Handler {
 	mux.Handle("POST /drafts/{id}/discard", ed(s.handleDiscard))
 	mux.Handle("POST /drafts/{id}/retract", ed(s.handleRetract))
 
-	// The agents' door: a draft token creates drafts and nothing else.
-	mux.Handle("POST /api/drafts", s.apiDrafts())
+	// The API (api.go): public reads, and the agents' door for drafts.
+	s.apiRoutes(mux)
 
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		s.renderError(w, r, http.StatusNotFound)
