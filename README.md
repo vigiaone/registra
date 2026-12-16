@@ -30,7 +30,7 @@ publish:
 
 - **Publish to the site and Mastodon**: posts the previewed text on @atualizacoes and publishes
   the round. The text is the house format (`## Bolha Updates`, `## GCN Updates`, the address in
-  a sub-item, the vaults without one), a link to the round and the `#bolhaverso` tag.
+  a sub-item, the vaults without one), a link to the round and the hashtags of `UPDATES_POST_TAGS`.
 - **Publish to the site only**, or **Discard**.
 - **Retract** a published round (listed under "Recently published" on the drafts page): it
   leaves every public page and feed and its @atualizacoes post is deleted; the record stays on
@@ -166,6 +166,7 @@ draft tokens) lives in `UPDATES_DATA_DIR` (`/data` in the image). Settings:
 | `UPDATES_MASTODON_INSTANCE` | `https://bolha.us` | where the official account lives |
 | `UPDATES_MASTODON_TOKEN` | | the official account's token; empty = posting off |
 | `UPDATES_POST_VISIBILITY` | `public` | `public`, `unlisted`, `private` or `direct` |
+| `UPDATES_POST_TAGS` | | hashtags that close every post, such as `#bolhaverso`; empty = none |
 | `UPDATES_MAX_CHARS` | `2400` | the instance's post limit |
 
 ## Versions

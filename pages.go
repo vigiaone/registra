@@ -223,7 +223,7 @@ func (s *server) draftPage(w http.ResponseWriter, r *http.Request, status int, d
 	}
 	if !d.New {
 		d.Link = s.link(d.Round.ID)
-		d.Preview = toot(d.Round, d.Link)
+		d.Preview = toot(d.Round, d.Link, s.cfg.tags)
 		d.Hash = roundHash(d.Round, d.Preview)
 		d.Chars = utf8.RuneCountInString(d.Preview)
 	}
@@ -414,7 +414,7 @@ func (s *server) handlePublish(w http.ResponseWriter, r *http.Request) {
 		s.draftPage(w, r, http.StatusUnprocessableEntity, draftData{Round: rd, Errors: toErrViews(errs)})
 		return
 	}
-	text := toot(rd, s.link(rd.ID))
+	text := toot(rd, s.link(rd.ID), s.cfg.tags)
 	if r.PostFormValue("hash") != roundHash(rd, text) {
 		s.draftPage(w, r, http.StatusConflict, draftData{Round: rd, Message: "changed"})
 		return
@@ -455,7 +455,7 @@ func (s *server) handlePublish(w http.ResponseWriter, r *http.Request) {
 	// Locked now (no edit passes a "publishing" round): read it again, so what goes out is
 	// exactly what the person saw, even if someone saved between the check and the lock.
 	locked, err := s.st.get(ctx, rd.ID)
-	if err == nil && roundHash(locked, toot(locked, s.link(rd.ID))) != r.PostFormValue("hash") {
+	if err == nil && roundHash(locked, toot(locked, s.link(rd.ID), s.cfg.tags)) != r.PostFormValue("hash") {
 		err = errState
 	}
 	if err != nil {

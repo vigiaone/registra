@@ -19,11 +19,8 @@ import (
 //
 // One section per family (Bolha, GCN, then Bolha + GCN). An item with an address shows the
 // versions on its line and the address below; one without (the vaults never have one) shows
-// the versions below. A link to the round on the site follows, and the #bolhaverso tag, the
-// house tag on every post of the official accounts, closes the post.
-
-// tag closes every post: the official accounts always carry it.
-const tag = "#bolhaverso"
+// the versions below. A link to the round on the site follows, and the hashtags of
+// UPDATES_POST_TAGS (#bolhaverso on bolha.us), if any, close the post.
 
 var sections = []struct{ family, title string }{
 	{"bolha", "Bolha Updates"},
@@ -45,8 +42,9 @@ func (it Item) versions() string {
 	return it.From + "→" + it.To
 }
 
-// toot is the text of the post for a round. link is the round's page ("" = no link).
-func toot(r Round, link string) string {
+// toot is the text of the post for a round. link is the round's page ("" = no link); tags
+// are the hashtags that close it ("" = none).
+func toot(r Round, link, tags string) string {
 	var b strings.Builder
 	for _, s := range sections {
 		first := true
@@ -78,7 +76,10 @@ func toot(r Round, link string) string {
 	if link != "" {
 		out += "\n\n" + link
 	}
-	return out + "\n\n" + tag
+	if tags != "" {
+		out += "\n\n" + tags
+	}
+	return out
 }
 
 // roundHash binds a publish form to what the page showed: the post's text and everything

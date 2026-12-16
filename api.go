@@ -251,7 +251,7 @@ func (s *server) handleAPIDraft(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The id is not known yet, so measure with a link of the same length.
-	preview := toot(rd, s.link(rd.CreatedAt.In(saoPaulo).Format("2006-01-02")+"-00"))
+	preview := toot(rd, s.link(rd.CreatedAt.In(saoPaulo).Format("2006-01-02")+"-00"), s.cfg.tags)
 	if n := utf8.RuneCountInString(preview); n > s.cfg.maxChars {
 		api.Fail(w, http.StatusUnprocessableEntity, struct {
 			api.Problem
@@ -265,7 +265,7 @@ func (s *server) handleAPIDraft(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	log.Printf("draft %s created by %s", rd.ID, rd.CreatedBy)
-	preview = toot(rd, s.link(rd.ID))
+	preview = toot(rd, s.link(rd.ID), s.cfg.tags)
 	api.JSON(w, http.StatusCreated, map[string]any{
 		"version": version, "id": rd.ID, "status": rd.Status, "url": s.cfg.baseURL + "/drafts/" + rd.ID,
 		"preview": preview, "chars": utf8.RuneCountInString(preview), "max": s.cfg.maxChars,

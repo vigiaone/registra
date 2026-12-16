@@ -3,6 +3,13 @@
 All notable changes to updates. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/updates:<version>-<build>`.
 
+## 0.4.2 — 2026-12-16
+
+### Changed
+- The closing hashtags come from `UPDATES_POST_TAGS` (spaces or commas between them, checked
+  at start) instead of being fixed in the code. Empty, the default: no hashtags. bolha.us sets
+  `#bolhaverso`.
+
 ## 0.4.1 — 2026-12-16
 
 ### Changed

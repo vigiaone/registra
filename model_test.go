@@ -46,11 +46,11 @@ func TestTootMatchesPublishedPosts(t *testing.T) {
 			t.Fatalf("post %d: the published data does not validate: %+v", i+1, errs)
 		}
 		want := golden(t, "toot-0"+string(rune('1'+i))+".md")
-		if got := toot(r, ""); got != want+"\n\n"+tag {
+		if got := toot(r, "", ""); got != want {
 			t.Errorf("post %d:\n--- got\n%s\n--- want\n%s", i+1, got, want)
 		}
 		link := "https://updates.bolha.io/r/2026-11-22-01"
-		if got := toot(r, link); got != want+"\n\n"+link+"\n\n#bolhaverso" {
+		if got := toot(r, link, "#bolhaverso #fediverso"); got != want+"\n\n"+link+"\n\n#bolhaverso #fediverso" {
 			t.Errorf("post %d with link: %q", i+1, got)
 		}
 	}
@@ -62,7 +62,7 @@ func TestTootBothSectionAndNoVersions(t *testing.T) {
 		{Name: "Nginx", Family: "gcn", From: "1.31.8", To: "1.31.9", URL: "a.gcn.sh"},
 	}}
 	want := "## GCN Updates\n\n- Nginx 1.31.8→1.31.9\n  - a.gcn.sh\n\n## Bolha + GCN Updates\n\n- Certbot\n  - 5.7.0→5.9.0\n\n#bolhaverso"
-	if got := toot(r, ""); got != want {
+	if got := toot(r, "", "#bolhaverso"); got != want {
 		t.Fatalf("got\n%s", got)
 	}
 }

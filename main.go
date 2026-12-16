@@ -17,6 +17,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"syscall"
@@ -44,6 +45,7 @@ type config struct {
 	instance   string // the Mastodon instance of the official account
 	token      string // the official account's token; empty = posting off
 	visibility string
+	tags       string // hashtags that close every post, space separated; empty = none
 	auth       auth.Config
 }
 
@@ -66,6 +68,11 @@ func loadConfig(withAuth bool) (config, error) {
 		token:      strings.TrimSpace(os.Getenv("UPDATES_MASTODON_TOKEN")),
 		visibility: env("UPDATES_POST_VISIBILITY", "public"),
 	}
+	tags, err := parseTags(os.Getenv("UPDATES_POST_TAGS"))
+	if err != nil {
+		return c, err
+	}
+	c.tags = tags
 	if c.family != "bolha" && c.family != "gcn" {
 		return c, fmt.Errorf("UPDATES_FAMILY must be bolha or gcn, got %q", c.family)
 	}
@@ -95,6 +102,21 @@ func loadConfig(withAuth bool) (config, error) {
 		c.baseURL = c.auth.BaseURL
 	}
 	return c, nil
+}
+
+// hashtag is one Mastodon hashtag: # and then letters, digits or _.
+var hashtag = regexp.MustCompile(`^#[\p{L}\p{N}_]+$`)
+
+// parseTags checks UPDATES_POST_TAGS (hashtags separated by spaces or commas) and gives them
+// back separated by one space.
+func parseTags(v string) (string, error) {
+	tags := strings.FieldsFunc(v, func(r rune) bool { return r == ' ' || r == ',' })
+	for _, t := range tags {
+		if !hashtag.MatchString(t) {
+			return "", fmt.Errorf("UPDATES_POST_TAGS must be hashtags like #bolhaverso, got %q", t)
+		}
+	}
+	return strings.Join(tags, " "), nil
 }
 
 // healthURL is where the container healthcheck finds the server. It follows

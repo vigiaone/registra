@@ -162,7 +162,7 @@ func newFixture(t *testing.T, posting bool) *fixture {
 	}
 	t.Cleanup(func() { st.Close() })
 	cfg := config{listen: ":0", lang: "pt", family: "bolha", dataDir: dir, baseURL: "https://updates.test",
-		maxChars: 2400, instance: fm.srv.URL, visibility: "public",
+		maxChars: 2400, instance: fm.srv.URL, visibility: "public", tags: "#bolhaverso",
 		auth: auth.Config{App: "updates", Secret: []byte(strings.Repeat("k", 32)), Providers: []auth.Provider{
 			&auth.Mastodon{ProviderInfo: auth.ProviderInfo{ID: "bolha", Label: "bolha.us",
 				Roles: auth.RoleMap{"fundador": auth.Admin, "magos": auth.Editor, "protetores": auth.Viewer}},
@@ -437,15 +437,15 @@ func TestHealthURL(t *testing.T) {
 }
 
 func TestConfig(t *testing.T) {
-	for _, k := range []string{"LISTEN", "LANG", "FAMILY", "MASTODON_INSTANCE", "MASTODON_TOKEN", "POST_VISIBILITY", "MAX_CHARS"} {
+	for _, k := range []string{"LISTEN", "LANG", "FAMILY", "MASTODON_INSTANCE", "MASTODON_TOKEN", "POST_VISIBILITY", "POST_TAGS", "MAX_CHARS"} {
 		t.Setenv("UPDATES_"+k, "")
 	}
 	c, err := loadConfig(false)
-	if err != nil || c.listen != ":8080" || c.lang != "pt" || c.family != "bolha" || c.maxChars != 2400 || c.visibility != "public" || c.token != "" {
+	if err != nil || c.listen != ":8080" || c.lang != "pt" || c.family != "bolha" || c.maxChars != 2400 || c.visibility != "public" || c.token != "" || c.tags != "" {
 		t.Fatalf("defaults: %+v %v", c, err)
 	}
 	for k, v := range map[string]string{"UPDATES_FAMILY": "rabi", "UPDATES_LISTEN": "8080", "UPDATES_LANG": "de",
-		"UPDATES_MASTODON_INSTANCE": "http://bolha.us", "UPDATES_POST_VISIBILITY": "everyone", "UPDATES_MAX_CHARS": "10"} {
+		"UPDATES_MASTODON_INSTANCE": "http://bolha.us", "UPDATES_POST_VISIBILITY": "everyone", "UPDATES_MAX_CHARS": "10", "UPDATES_POST_TAGS": "bolhaverso"} {
 		t.Run(k, func(t *testing.T) {
 			t.Setenv(k, v)
 			if _, err := loadConfig(false); err == nil {
@@ -453,6 +453,11 @@ func TestConfig(t *testing.T) {
 			}
 		})
 	}
+	t.Setenv("UPDATES_POST_TAGS", "#bolhaverso, #fediverso")
+	if c, err := loadConfig(false); err != nil || c.tags != "#bolhaverso #fediverso" {
+		t.Fatalf("tags: %q %v", c.tags, err)
+	}
+	t.Setenv("UPDATES_POST_TAGS", "")
 	t.Setenv("UPDATES_BASE_URL", "")
 	if _, err := loadConfig(true); err == nil {
 		t.Fatal("the server started without UPDATES_BASE_URL")
@@ -581,7 +586,7 @@ func TestAPIDrafts(t *testing.T) {
 		Chars                    int
 	}
 	json.Unmarshal(w.Body.Bytes(), &out)
-	if out.ID != "2026-11-22-01" || out.Status != "draft" || !strings.HasSuffix(out.Preview, "https://updates.test/r/2026-11-22-01\n\n"+tag) {
+	if out.ID != "2026-11-22-01" || out.Status != "draft" || !strings.HasSuffix(out.Preview, "https://updates.test/r/2026-11-22-01\n\n#bolhaverso") {
 		t.Fatalf("answer: %+v", out)
 	}
 	rd, _ := f.s.st.get(context.Background(), out.ID)
@@ -718,7 +723,7 @@ func TestViewerCannotPublishOrEdit(t *testing.T) {
 	if w.Code != 200 || reHash.MatchString(w.Body.String()) || strings.Contains(w.Body.String(), `action="/drafts/`+d.ID+`"`) {
 		t.Fatalf("viewer page: %d", w.Code)
 	}
-	if w := f.post("/drafts/"+d.ID+"/publish", url.Values{"hash": {roundHash(d, toot(d, f.s.link(d.ID)))}, "mode": {"mastodon"}}, "same-origin", c); w.Code != 403 {
+	if w := f.post("/drafts/"+d.ID+"/publish", url.Values{"hash": {roundHash(d, toot(d, f.s.link(d.ID), f.s.cfg.tags))}, "mode": {"mastodon"}}, "same-origin", c); w.Code != 403 {
 		t.Errorf("viewer publish: %d", w.Code)
 	}
 	if w := f.post("/drafts/"+d.ID+"/discard", nil, "same-origin", c); w.Code != 403 {
