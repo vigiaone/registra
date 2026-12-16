@@ -1,9 +1,9 @@
 # Put it behind your usual reverse proxy. Settings go in .env (see .env.example).
 services:
-  updates:
+  registra:
     build: .
-    image: updates:local
-    container_name: updates
+    image: registra:local
+    container_name: registra
     restart: unless-stopped
     env_file: .env
     read_only: true

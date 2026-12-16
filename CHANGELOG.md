@@ -3,6 +3,18 @@
 All notable changes to updates. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/updates:<version>-<build>`.
 
+## 0.5.0 — 2026-12-16
+
+### Changed
+- **updates is now registra**, at registra.bolha.io (updates.bolha.io redirects there): the
+  repository (open/bolha/registra), the Go module, the command (`registra`), the image
+  (`images/registra`) and the name on the pages. The settings keep the `UPDATES_` prefix, and the
+  database, cookies and draft tokens (`updates_...`) are unchanged.
+
+### Added
+- `UPDATES_FEED_ID_BASE`: the feed entry ids stay on the domain they started on, so feed readers
+  do not show every round again after the move.
+
 ## 0.4.2 — 2026-12-16
 
 ### Changed

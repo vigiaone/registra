@@ -1,4 +1,4 @@
-module gitlab.gutocarvalho.net/open/bolha/updates
+module gitlab.gutocarvalho.net/open/bolha/registra
 
 go 1.26.0
 

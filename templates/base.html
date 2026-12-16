@@ -9,7 +9,7 @@
 {{end}}<link rel="alternate" type="application/atom+xml" title="{{.T.feed_title}}" href="/feed.xml">
 <link rel="alternate" type="application/feed+json" title="{{.T.feed_title}}" href="/feed.json">
 <link rel="stylesheet" href="/assets/style.css?v={{.Version}}">
-<link rel="stylesheet" href="/assets/updates.css?v={{.Version}}">
+<link rel="stylesheet" href="/assets/registra.css?v={{.Version}}">
 </head>
 <body>
 <div class="wrap">
@@ -27,8 +27,8 @@
 {{end}}
 {{define "foot"}}</main>
 <footer>
-  <a href="/release-notes">updates {{.Version}}</a> ·
-  <a href="https://gitlab.gutocarvalho.net/open/bolha/updates">{{.T.source}}</a> ·
+  <a href="/release-notes">registra {{.Version}}</a> ·
+  <a href="https://gitlab.gutocarvalho.net/open/bolha/registra">{{.T.source}}</a> ·
   {{if eq .Family "gcn"}}{{.T.part_of_gcn}} <a href="https://gutocarvalho.net">gutocarvalho.net</a>{{else}}{{.T.part_of}} <a href="https://bolha.io">bolha.io</a>{{end}}
   · <a href="https://bolha.us/@atualizacoes">@atualizacoes@bolha.us</a>
   · {{if .User}}{{.T.signed_in_as}} {{.User.Name}}{{if .CSRF}} <form class="inline" method="post" action="/logout">{{.CSRF}}<button class="linkish" type="submit">{{.T.sign_out}}</button></form>{{end}}{{else}}<a href="/login?next=/drafts">{{.T.sign_in}}</a>{{end}}

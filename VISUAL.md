@@ -6,7 +6,7 @@ Every web app we build looks like one family. The reference is **numeros**
 (`open/bolha/numeros`); atualiza and id follow it too. The stylesheet and this document live in
 **`open/gcn/ui`**: `sync.sh` copies them into each app (`assets/style.css`, `VISUAL.md`),
 `check.sh` checks an app against the rules below, and `examples/layout.html` is the markup to
-start from. `open/bolha/updates` carries a synced copy, so a new app starts in the look.
+start from. `open/bolha/registra` carries a synced copy, so a new app starts in the look.
 
 Two families, same tokens and components, different accent:
 

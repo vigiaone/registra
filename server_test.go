@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"gitlab.gutocarvalho.net/open/bolha/updates/internal/relnotes"
+	"gitlab.gutocarvalho.net/open/bolha/registra/internal/relnotes"
 	"gitlab.gutocarvalho.net/open/gcn/goweb/auth"
 )
 
@@ -343,7 +343,7 @@ func TestReleaseNotes(t *testing.T) {
 	if w := f.get("/release-notes"); w.Code != 200 || !strings.Contains(w.Body.String(), `id="v`+releases[0].Version+`"`) {
 		t.Fatalf("/release-notes: %d", w.Code)
 	}
-	if w := f.get("/release-notes.json"); w.Code != 200 || !strings.Contains(w.Body.String(), `"app": "updates"`) {
+	if w := f.get("/release-notes.json"); w.Code != 200 || !strings.Contains(w.Body.String(), `"app": "registra"`) {
 		t.Fatalf("/release-notes.json: %d", w.Code)
 	}
 }
@@ -555,6 +555,16 @@ func TestFiltersAndAppHistory(t *testing.T) {
 	}
 	if w := f.get("/feed.xml"); !strings.Contains(w.Body.String(), "<feed xmlns=\"http://www.w3.org/2005/Atom\">") {
 		t.Error("atom")
+	}
+	// After a domain change the entry ids stay on the first domain; the links follow the new one.
+	f.s.cfg.feedIDBase = "https://updates.bolha.io"
+	atom := f.get("/feed.xml").Body.String()
+	if !strings.Contains(atom, "<id>https://updates.bolha.io/r/") || !strings.Contains(atom, `href="https://updates.test/r/`) {
+		t.Errorf("atom ids/links after a domain change:\n%s", atom)
+	}
+	js := f.get("/feed.json").Body.String()
+	if !strings.Contains(js, `"id": "https://updates.bolha.io/r/`) || !strings.Contains(js, `"url": "https://updates.test/r/`) {
+		t.Errorf("json feed ids/urls after a domain change:\n%s", js)
 	}
 }
 

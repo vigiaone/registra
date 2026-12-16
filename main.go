@@ -1,4 +1,4 @@
-// updates is the bolha's release log: each batch of upgrades becomes a round, sent as a
+// registra is the bolha's release log: each batch of upgrades becomes a round, sent as a
 // draft by the agent that did the work, and published by a person to updates.bolha.io and,
 // as one post, to the @atualizacoes account on bolha.us. See README.md.
 package main
@@ -45,6 +45,7 @@ type config struct {
 	instance   string // the Mastodon instance of the official account
 	token      string // the official account's token; empty = posting off
 	visibility string
+	feedIDBase string // base of the feed entry ids; kept on the first domain so readers see no repeats
 	tags       string // hashtags that close every post, space separated; empty = none
 	auth       auth.Config
 }
@@ -68,6 +69,7 @@ func loadConfig(withAuth bool) (config, error) {
 		token:      strings.TrimSpace(os.Getenv("UPDATES_MASTODON_TOKEN")),
 		visibility: env("UPDATES_POST_VISIBILITY", "public"),
 	}
+	c.feedIDBase = strings.TrimRight(os.Getenv("UPDATES_FEED_ID_BASE"), "/")
 	tags, err := parseTags(os.Getenv("UPDATES_POST_TAGS"))
 	if err != nil {
 		return c, err
@@ -168,7 +170,7 @@ func newServer(cfg config, st *store, tmpl *template.Template) (*server, error) 
 		masto: &mastodon{instance: cfg.instance, token: cfg.token, visibility: cfg.visibility,
 			client: &http.Client{Timeout: 15 * time.Second}}}
 	ac := cfg.auth
-	ac.Title, ac.Family, ac.Version = "updates", cfg.family, version
+	ac.Title, ac.Family, ac.Version = "registra", cfg.family, version
 	ac.Lang = s.language
 	ac.OnError = func(w http.ResponseWriter, r *http.Request, status int, key string) {
 		p := s.newPage(w, r)
@@ -185,15 +187,15 @@ func newServer(cfg config, st *store, tmpl *template.Template) (*server, error) 
 	return s, nil
 }
 
-const usage = `updates: the bolha's release log.
+const usage = `registra: the bolha's release log.
 
-  updates                       serve (settings: UPDATES_* variables, see .env.example)
-  updates -healthcheck          probe the local server (container healthcheck)
-  updates token add <name> [--days N] | token list | token revoke <id>
+  registra                      serve (settings: UPDATES_* variables, see .env.example)
+  registra -healthcheck         probe the local server (container healthcheck)
+  registra token add <name> [--days N] | token list | token revoke <id>
                                 draft tokens for agents (printed once)
-  updates import-mastodon [-dry-run] [-accounts updates,atualizacoes]
+  registra import-mastodon [-dry-run] [-accounts updates,atualizacoes]
                                 import the "Updates" posts already on Mastodon
-  updates security <round-id> <app> on|off
+  registra security <round-id> <app> on|off
                                 correct the security mark of a published item (site only)
 `
 
@@ -247,7 +249,7 @@ func main() {
 			log.Printf("shutdown: %v", err)
 		}
 	}()
-	log.Printf("updates %s listening on %s (posting %s)", version, cfg.listen, map[bool]string{true: "on", false: "off"}[s.masto.enabled()])
+	log.Printf("registra %s listening on %s (posting %s)", version, cfg.listen, map[bool]string{true: "on", false: "off"}[s.masto.enabled()])
 	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		log.Fatal(err)
 	}

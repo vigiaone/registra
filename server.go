@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"gitlab.gutocarvalho.net/open/bolha/updates/internal/relnotes"
+	"gitlab.gutocarvalho.net/open/bolha/registra/internal/relnotes"
 	"gitlab.gutocarvalho.net/open/gcn/goweb/auth"
 )
 
@@ -57,7 +57,7 @@ func (s *server) routes() http.Handler {
 	mux.HandleFunc("GET /feed.xml", s.handleAtom)
 	mux.HandleFunc("GET /feed.json", s.handleJSONFeed)
 	mux.HandleFunc("GET /release-notes", s.handleNotes)
-	mux.Handle("GET /release-notes.json", relnotes.JSONHandler("updates", version, releases))
+	mux.Handle("GET /release-notes.json", relnotes.JSONHandler("registra", version, releases))
 
 	// Signed in: viewers see the drafts, editors change and publish them.
 	s.auth.Register(mux)

@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: updates API
+  title: registra API
   version: "1"
   summary: The record of what was updated, and when, in the bolha and gcn services.
   description: |
@@ -240,7 +240,7 @@ components:
       type: http
       scheme: bearer
       description: |
-        `updates_<id>_<secret>`, made with `updates token add <name> [--days N]` in the
+        `updates_<id>_<secret>`, made with `registra token add <name> [--days N]` in the
         container. It creates drafts and nothing else.
   parameters:
     limit:

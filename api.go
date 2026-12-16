@@ -192,7 +192,7 @@ func (s *server) apiApp(w http.ResponseWriter, r *http.Request) {
 // GET /api/v1/health: the database answers, and how long since the last published round
 // (informational: weeks without one are normal, so it never degrades on age alone).
 func (s *server) apiHealth(w http.ResponseWriter, r *http.Request) {
-	h := api.Health{App: "updates", Version: version, Checks: map[string]api.Check{}}
+	h := api.Health{App: "registra", Version: version, Checks: map[string]api.Check{}}
 	if st, err := s.st.stats(r.Context(), s.now()); err != nil {
 		log.Printf("api health: %v", err)
 		h.Checks["database"] = api.Check{Status: api.StatusDown, Detail: "the database does not answer"}

@@ -1,6 +1,6 @@
-# updates
+# registra
 
-The bolha's release log, at [updates.bolha.io](https://updates.bolha.io): every upgrade of the
+The bolha's release log, at [registra.bolha.io](https://registra.bolha.io): every upgrade of the
 bolha and gcn services, with the old version, the new one and the reason. Each batch of
 upgrades is a **round**: the agent that did the work sends it as a draft, a person checks the
 exact post and publishes it to the site and, in the same click, to the
@@ -41,7 +41,7 @@ is posted and the page shows the new text.
 
 ## API
 
-Every app of the family (cve-watch, atualiza, updates) speaks the same JSON API style, from
+Every app of the family (vigia, rastreia, atualiza, registra) speaks the same JSON API style, from
 open/gcn/goweb's `api` package. **The contract is [`openapi.yaml`](openapi.yaml)** (OpenAPI 3.1),
 also served at `GET /api/v1/openapi.json`; a test fails when a route and the document differ
 ([decision 0005](docs/decisions/0005-api-v1-openapi.md)).
@@ -61,7 +61,7 @@ Errors are `{"error": "<code>", "message": "...", "fields": [...]}`; times are R
 ## Sending a draft (API)
 
 ```sh
-curl -sS https://updates.bolha.io/api/v1/drafts \
+curl -sS https://registra.bolha.io/api/v1/drafts \
   -H "Authorization: Bearer $UPDATES_DRAFT_TOKEN" -H 'Content-Type: application/json' \
   -d '{"items":[{"app":"memos","name":"Memos","family":"gcn","from":"26.11.1","to":"26.11.2",
        "url":"memos.gutocarvalho.net"},
@@ -77,7 +77,7 @@ app), `family` (`bolha`, `gcn`, `both`), `from`, `to`, `level` (`patch`, `minor`
 (the host, without `https://`), `upstream` (https). A refusal (422) lists the fields to fix
 (`item` counts from 0). A draft token holds the `drafts:write` scope and only creates drafts;
 it never publishes or opens a page. `POST /api/drafts` (before 0.4.0) still works until 0.5.0. Tokens:
-`updates token add <name> [--days N]`, `updates token list`, `updates token revoke <id>`.
+`registra token add <name> [--days N]`, `registra token list`, `registra token revoke <id>`.
 
 ## Testing and security
 
@@ -147,9 +147,9 @@ Sign-in, CSRF and the tokens come from the `goweb` module; the look from `open/g
 ```sh
 cp .env.example .env    # fill in the secret, the Mastodon app and (later) the account token
 docker compose up -d
-docker exec -it updates /updates token add claude --days 365
-docker exec -it updates /updates import-mastodon -dry-run   # then without -dry-run
-docker exec -it updates /updates security <round-id> <app> on   # an imported fix that did not say so
+docker exec -it registra /registra token add claude --days 365
+docker exec -it registra /registra import-mastodon -dry-run   # then without -dry-run
+docker exec -it registra /registra security <round-id> <app> on   # an imported fix that did not say so
 ```
 
 It listens on 127.0.0.1:8080; put it behind your reverse proxy with HTTPS. Data (SQLite and the
@@ -166,13 +166,14 @@ draft tokens) lives in `UPDATES_DATA_DIR` (`/data` in the image). Settings:
 | `UPDATES_MASTODON_INSTANCE` | `https://bolha.us` | where the official account lives |
 | `UPDATES_MASTODON_TOKEN` | | the official account's token; empty = posting off |
 | `UPDATES_POST_VISIBILITY` | `public` | `public`, `unlisted`, `private` or `direct` |
+| `UPDATES_FEED_ID_BASE` | | base of the feed entry ids, when it must stay on an older domain (here `https://updates.bolha.io`) |
 | `UPDATES_POST_TAGS` | | hashtags that close every post, such as `#bolhaverso`; empty = none |
 | `UPDATES_MAX_CHARS` | `2400` | the instance's post limit |
 
 ## Versions
 
 `VERSION` holds `X.Y.Z`; CI adds the pipeline number (`X.Y.Z-BUILD`), shown in the footer and
-in `/release-notes.json`. Images: `registry.gutocarvalho.net/images/updates:X.Y.Z-BUILD`
+in `/release-notes.json`. Images: `registry.gutocarvalho.net/images/registra:X.Y.Z-BUILD`
 (immutable, the one to deploy), `X.Y.Z` and `latest`. What changed: [CHANGELOG.md](CHANGELOG.md),
 also at `/release-notes`.
 

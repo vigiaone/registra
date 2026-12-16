@@ -96,15 +96,15 @@ func (s *server) handleAtom(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	lang, base := s.cfg.lang, s.cfg.baseURL
-	f := atomFeed{Title: translations[lang]["feed_title"], ID: base + "/", Author: atomAuthor{"bolha.io"},
+	lang, base, idBase := s.cfg.lang, s.cfg.baseURL, s.feedIDBase()
+	f := atomFeed{Title: translations[lang]["feed_title"], ID: idBase + "/", Author: atomAuthor{"bolha.io"},
 		Links: []atomLink{{Href: base + "/"}, {Href: base + "/feed.xml", Rel: "self"}}}
 	f.Updated = time.Unix(0, 0).UTC().Format(time.RFC3339)
 	if len(rs) > 0 {
 		f.Updated = rs[0].PublishedAt.UTC().Format(time.RFC3339)
 	}
 	for _, rd := range rs {
-		f.Entries = append(f.Entries, atomEntry{Title: s.roundTitle(rd, lang), ID: base + "/r/" + rd.ID,
+		f.Entries = append(f.Entries, atomEntry{Title: s.roundTitle(rd, lang), ID: idBase + "/r/" + rd.ID,
 			Updated: rd.PublishedAt.UTC().Format(time.RFC3339), Link: atomLink{Href: base + "/r/" + rd.ID},
 			Content: atomContent{Type: "html", Body: roundHTML(rd, lang)}})
 	}
@@ -141,7 +141,7 @@ func (s *server) handleJSONFeed(w http.ResponseWriter, r *http.Request) {
 	}
 	items := []jsonItem{}
 	for _, rd := range rs {
-		items = append(items, jsonItem{ID: base + "/r/" + rd.ID, URL: base + "/r/" + rd.ID, Title: s.roundTitle(rd, lang),
+		items = append(items, jsonItem{ID: s.feedIDBase() + "/r/" + rd.ID, URL: base + "/r/" + rd.ID, Title: s.roundTitle(rd, lang),
 			ContentHTML: roundHTML(rd, lang), DatePublished: rd.PublishedAt.UTC().Format(time.RFC3339),
 			ExternalURL: rd.MastodonURL, Items: rd.Items})
 	}
@@ -151,4 +151,13 @@ func (s *server) handleJSONFeed(w http.ResponseWriter, r *http.Request) {
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
 	_ = enc.Encode(out)
+}
+
+// feedIDBase is where the feed entry ids start. An id must never change, or feed readers show
+// every round again: after a domain change UPDATES_FEED_ID_BASE keeps the first domain.
+func (s *server) feedIDBase() string {
+	if s.cfg.feedIDBase != "" {
+		return s.cfg.feedIDBase
+	}
+	return s.cfg.baseURL
 }

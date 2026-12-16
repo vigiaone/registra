@@ -14,9 +14,9 @@ const langCookie = "updates-lang"
 // language fails TestTextsInBothLanguages.
 var translations = map[string]map[string]string{
 	"pt": {
-		"title":            "updates",
+		"title":            "registra",
 		"meta_description": "Registro de versões dos serviços da bolha e do gcn: o que foi atualizado, quando e por quê.",
-		"feed_title":       "updates.bolha.io: atualizações da bolha",
+		"feed_title":       "registra.bolha.io: atualizações da bolha",
 		"kicker":           "bolha.io · registro de versões",
 		"hero_a":           "O que mudou",
 		"hero_b":           "na bolha",
@@ -32,7 +32,7 @@ var translations = map[string]map[string]string{
 		"sign_in":          "entrar",
 		"home":             "Início",
 		"notes":            "Novidades",
-		"notes_lede":       "O que mudou em cada versão do próprio updates.",
+		"notes_lede":       "O que mudou em cada versão do próprio registra.",
 
 		"fam_bolha":       "bolha",
 		"fam_gcn":         "gcn",
@@ -181,9 +181,9 @@ var translations = map[string]map[string]string{
 		"auth_internal": "Erro interno. Tente de novo em instantes.",
 	},
 	"en": {
-		"title":            "updates",
+		"title":            "registra",
 		"meta_description": "Release log of the bolha and gcn services: what was updated, when and why.",
-		"feed_title":       "updates.bolha.io: bolha updates",
+		"feed_title":       "registra.bolha.io: bolha updates",
 		"kicker":           "bolha.io · release log",
 		"hero_a":           "What changed",
 		"hero_b":           "in the bolha",
@@ -199,7 +199,7 @@ var translations = map[string]map[string]string{
 		"sign_in":          "sign in",
 		"home":             "Home",
 		"notes":            "Release notes",
-		"notes_lede":       "What changed in each version of updates itself.",
+		"notes_lede":       "What changed in each version of registra itself.",
 
 		"fam_bolha":       "bolha",
 		"fam_gcn":         "gcn",
