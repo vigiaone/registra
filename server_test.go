@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"sync"
@@ -156,7 +155,7 @@ func newFixture(t *testing.T, posting bool) *fixture {
 	t.Helper()
 	fm := newFakeMastodon(t)
 	dir := t.TempDir()
-	st, err := openStore(filepath.Join(dir, "updates.db"))
+	st, err := openStore(testDB(t, dir))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -963,5 +962,18 @@ func TestImportIsIdempotentAndNeverPosts(t *testing.T) {
 	body := f.get("/").Body.String()
 	if !strings.Contains(body, "https://bolha.us/@atualizacoes/117661044170965781") {
 		t.Error("home without the imported post link")
+	}
+}
+
+// TestDraftsLinkSignedOut: the drafts link is in the header for everyone, so a person who
+// publishes finds the way in; signed out it leads to the sign-in and back to /drafts.
+func TestDraftsLinkSignedOut(t *testing.T) {
+	f := newFixture(t, false)
+	if body := f.get("/").Body.String(); !strings.Contains(body, `<a class="toggle" href="/drafts">`) {
+		t.Fatal("no drafts link in the header for a signed-out visitor")
+	}
+	w := f.get("/drafts")
+	if w.Code != http.StatusFound || w.Header().Get("Location") != "/login?next=/drafts" {
+		t.Fatalf("signed-out /drafts: %d %q", w.Code, w.Header().Get("Location"))
 	}
 }

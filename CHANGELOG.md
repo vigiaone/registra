@@ -3,6 +3,20 @@
 All notable changes to updates. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/updates:<version>-<build>`.
 
+## 0.6.0 — 2026-12-17
+
+### Added
+- PostgreSQL: `UPDATES_DB` takes a `postgres://` address (or a SQLite file, as before). Times
+  are kept as real timestamps and the history reads the same on either database.
+- `registra import-sqlite <file>` copies an existing SQLite database into an empty PostgreSQL
+  one, checking the counts.
+
+### Changed
+- The **Drafts** link is in the header for everyone. Signed out, it leads to the sign-in and then
+  back to the drafts, so whoever publishes finds the way in without knowing the address.
+- The apps page picks each app's latest version the same way every time (newest round, then its
+  first item of that app).
+
 ## 0.5.0 — 2026-12-16
 
 ### Changed

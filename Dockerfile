@@ -15,7 +15,7 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.build=${BUILD}" -o 
 FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=build /registra /registra
 USER 65532:65532
-# The SQLite file and the draft tokens: mount a volume here.
+# The draft tokens (and the SQLite file when UPDATES_DB is not set): mount a volume here.
 ENV UPDATES_DATA_DIR=/data
 EXPOSE 8080
 # -healthcheck follows UPDATES_LISTEN, so changing the port keeps the check right.

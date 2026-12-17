@@ -8,11 +8,14 @@ import (
 	"strings"
 	"time"
 
+	"gitlab.gutocarvalho.net/open/gcn/goweb/dbkit"
+	"gitlab.gutocarvalho.net/open/gcn/goweb/pgkit"
 	"gitlab.gutocarvalho.net/open/gcn/goweb/sqlitekit"
 )
 
-// The rounds live in one SQLite file (decision 0002). Every public query filters on
-// status = 'published': a draft or a discarded round never leaves the drafts pages.
+// The rounds live in PostgreSQL, or in one SQLite file (decisions 0002 and 0006). Every
+// public query filters on status = 'published': a draft or a discarded round never leaves the
+// drafts pages. The SQL is written once: "?" placeholders, rebound on PostgreSQL by rdb.
 
 var schema = []string{
 	`CREATE TABLE IF NOT EXISTS rounds (
@@ -59,7 +62,89 @@ var roundColumns = []sqlitekit.Column{
 	{Name: "retract_reason", Add: `ALTER TABLE rounds ADD COLUMN retract_reason TEXT NOT NULL DEFAULT ''`},
 }
 
-type store struct{ db *sql.DB }
+// pgSchema is schema on PostgreSQL: times are TIMESTAMPTZ (NULL for "never", where SQLite
+// keeps 0) and the flags BOOLEAN. A released migration is never edited: add registra-2.
+var pgSchema = []pgkit.Migration{{Name: "registra-1", SQL: `
+CREATE TABLE rounds (
+  id             TEXT PRIMARY KEY,
+  status         TEXT NOT NULL,
+  note           TEXT NOT NULL DEFAULT '',
+  note_en        TEXT NOT NULL DEFAULT '',
+  created_at     TIMESTAMPTZ NOT NULL,
+  created_by     TEXT NOT NULL,
+  published_at   TIMESTAMPTZ,
+  published_by   TEXT NOT NULL DEFAULT '',
+  mastodon_id    TEXT,
+  mastodon_url   TEXT NOT NULL DEFAULT '',
+  last_error     TEXT NOT NULL DEFAULT '',
+  imported       BOOLEAN NOT NULL DEFAULT FALSE,
+  retracted_at   TIMESTAMPTZ,
+  retracted_by   TEXT NOT NULL DEFAULT '',
+  retract_reason TEXT NOT NULL DEFAULT ''
+);
+CREATE UNIQUE INDEX rounds_mastodon ON rounds(mastodon_id) WHERE mastodon_id IS NOT NULL;
+CREATE INDEX rounds_public ON rounds(status, published_at);
+CREATE TABLE items (
+  round_id  TEXT NOT NULL REFERENCES rounds(id) ON DELETE CASCADE,
+  pos       INTEGER NOT NULL,
+  app       TEXT NOT NULL,
+  name      TEXT NOT NULL,
+  component TEXT NOT NULL DEFAULT '',
+  family    TEXT NOT NULL,
+  from_v    TEXT NOT NULL DEFAULT '',
+  to_v      TEXT NOT NULL DEFAULT '',
+  level     TEXT NOT NULL DEFAULT '',
+  security  BOOLEAN NOT NULL DEFAULT FALSE,
+  note      TEXT NOT NULL DEFAULT '',
+  note_en   TEXT NOT NULL DEFAULT '',
+  url       TEXT NOT NULL DEFAULT '',
+  upstream  TEXT NOT NULL DEFAULT '',
+  raw       BOOLEAN NOT NULL DEFAULT FALSE,
+  PRIMARY KEY (round_id, pos)
+);
+CREATE INDEX items_app ON items(app);
+`}}
+
+// isDSN tells a PostgreSQL DSN from a SQLite path.
+func isDSN(target string) bool {
+	return strings.HasPrefix(target, "postgres://") || strings.HasPrefix(target, "postgresql://")
+}
+
+// rdb and rtx rebind each query for the database (? to $n on PostgreSQL).
+type rdb struct{ *sql.DB }
+
+func (d rdb) q(query string) string { return dbkit.Rebind(d.DB, query) }
+func (d rdb) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
+	return d.DB.ExecContext(ctx, d.q(query), args...)
+}
+func (d rdb) QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
+	// #nosec G701 -- the query text is constant from this file (fillItems joins only "?"); values are arguments
+	return d.DB.QueryContext(ctx, d.q(query), args...)
+}
+func (d rdb) QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row {
+	return d.DB.QueryRowContext(ctx, d.q(query), args...)
+}
+func (d rdb) BeginTx(ctx context.Context) (rtx, error) {
+	tx, err := d.DB.BeginTx(ctx, nil)
+	return rtx{tx, d}, err
+}
+
+type rtx struct {
+	*sql.Tx
+	d rdb
+}
+
+func (t rtx) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
+	return t.Tx.ExecContext(ctx, t.d.q(query), args...)
+}
+func (t rtx) QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row {
+	return t.Tx.QueryRowContext(ctx, t.d.q(query), args...)
+}
+
+type store struct {
+	db rdb
+	pg bool
+}
 
 var errNotFound = errors.New("not found")
 
@@ -67,8 +152,17 @@ var errNotFound = errors.New("not found")
 // publishing). The caller shows the round again instead of an error page.
 var errState = errors.New("round changed state")
 
-func openStore(path string) (*store, error) {
-	db, err := sqlitekit.Open(path, false, schema...)
+// openStore opens the database: a postgres:// DSN (migrations applied) or a SQLite path
+// (tables created, columns added).
+func openStore(target string) (*store, error) {
+	if isDSN(target) {
+		db, err := pgkit.Open(target, pgkit.Options{}, pgSchema...)
+		if err != nil {
+			return nil, err
+		}
+		return &store{db: rdb{db}, pg: true}, nil
+	}
+	db, err := sqlitekit.Open(target, false, schema...)
 	if err != nil {
 		return nil, err
 	}
@@ -76,16 +170,40 @@ func openStore(path string) (*store, error) {
 		db.Close()
 		return nil, err
 	}
-	return &store{db}, nil
+	return &store{db: rdb{db}}, nil
 }
 
 func (s *store) Close() error { return s.db.Close() }
 
-func unix(t time.Time) int64 {
-	if t.IsZero() {
-		return 0
+// at is a time as the database takes it: a TIMESTAMPTZ (NULL for zero) on PostgreSQL, Unix
+// seconds (0 for zero) on SQLite. Both keep whole seconds.
+func (s *store) at(t time.Time) any {
+	switch {
+	case s.pg && t.IsZero():
+		return nil
+	case s.pg:
+		return t.UTC().Truncate(time.Second)
+	case t.IsZero():
+		return int64(0)
 	}
 	return t.Unix()
+}
+
+// dbTime scans a time column of either database into São Paulo time (zero for never).
+type dbTime struct{ t time.Time }
+
+func (d *dbTime) Scan(v any) error {
+	switch x := v.(type) {
+	case nil:
+		d.t = time.Time{}
+	case int64:
+		d.t = fromUnix(x)
+	case time.Time:
+		d.t = x.Truncate(time.Second).In(saoPaulo)
+	default:
+		return fmt.Errorf("time column holds %T", v)
+	}
+	return nil
 }
 
 func fromUnix(n int64) time.Time {
@@ -97,14 +215,20 @@ func fromUnix(n int64) time.Time {
 
 // create stores a new round and gives it the next id of its day.
 func (s *store) create(ctx context.Context, r *Round) error {
-	tx, err := s.db.BeginTx(ctx, nil)
+	tx, err := s.db.BeginTx(ctx)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
+	if s.pg {
+		// SQLite has one writer; on PostgreSQL two drafts at once would pick the same id
+		if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtext('registra-round-id'))`); err != nil {
+			return err
+		}
+	}
 	day := r.CreatedAt.In(saoPaulo).Format("2006-01-02")
 	var n int
-	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM rounds WHERE id LIKE ? || '-%'`, day).Scan(&n); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM rounds WHERE id LIKE ?`, day+"-%").Scan(&n); err != nil {
 		return err
 	}
 	for {
@@ -125,7 +249,7 @@ func (s *store) create(ctx context.Context, r *Round) error {
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO rounds (id, status, note, note_en, created_at, created_by,
 		published_at, published_by, mastodon_id, mastodon_url, imported) VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
-		r.ID, r.Status, r.Note, r.NoteEN, unix(r.CreatedAt), r.CreatedBy, unix(r.PublishedAt), r.PublishedBy,
+		r.ID, r.Status, r.Note, r.NoteEN, s.at(r.CreatedAt), r.CreatedBy, s.at(r.PublishedAt), r.PublishedBy,
 		mid, r.MastodonURL, r.Imported); err != nil {
 		return err
 	}
@@ -135,7 +259,7 @@ func (s *store) create(ctx context.Context, r *Round) error {
 	return tx.Commit()
 }
 
-func insertItems(ctx context.Context, tx *sql.Tx, id string, items []Item) error {
+func insertItems(ctx context.Context, tx rtx, id string, items []Item) error {
 	for i, it := range items {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO items (round_id, pos, app, name, component, family, from_v, to_v,
 			level, security, note, note_en, url, upstream, raw) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
@@ -152,10 +276,10 @@ const roundCols = `r.id, r.status, r.note, r.note_en, r.created_at, r.created_by
 
 func scanRound(sc interface{ Scan(...any) error }) (Round, error) {
 	var r Round
-	var created, published, retracted int64
+	var created, published, retracted dbTime
 	err := sc.Scan(&r.ID, &r.Status, &r.Note, &r.NoteEN, &created, &r.CreatedBy, &published, &r.PublishedBy,
 		&r.MastodonID, &r.MastodonURL, &r.LastError, &r.Imported, &retracted, &r.RetractedBy, &r.RetractedReason)
-	r.CreatedAt, r.PublishedAt, r.RetractedAt = fromUnix(created), fromUnix(published), fromUnix(retracted)
+	r.CreatedAt, r.PublishedAt, r.RetractedAt = created.t, published.t, retracted.t
 	return r, err
 }
 
@@ -212,7 +336,7 @@ func filterSQL(f string) (string, []any) {
 	case "bolha", "gcn":
 		return ` AND (i.family = ? OR i.family = 'both')`, []any{f}
 	case "sec":
-		return ` AND i.security = 1`, nil
+		return ` AND i.security`, nil
 	}
 	return "", nil
 }
@@ -302,7 +426,7 @@ func (s *store) drafts(ctx context.Context) ([]Round, error) {
 
 // update replaces a draft's note and items. Only a draft can change.
 func (s *store) update(ctx context.Context, id string, r Round) error {
-	tx, err := s.db.BeginTx(ctx, nil)
+	tx, err := s.db.BeginTx(ctx)
 	if err != nil {
 		return err
 	}
@@ -351,7 +475,7 @@ func (s *store) startPosting(ctx context.Context, id string) error {
 
 func (s *store) posted(ctx context.Context, id, by, mid, murl string, at time.Time) error {
 	return s.transition(ctx, id, []string{statusPublishing},
-		`status = 'published', published_by = ?, published_at = ?, mastodon_id = ?, mastodon_url = ?`, by, unix(at), mid, murl)
+		`status = 'published', published_by = ?, published_at = ?, mastodon_id = ?, mastodon_url = ?`, by, s.at(at), mid, murl)
 }
 
 // postUncertain keeps the round locked as "publishing" with the reason: the post may have
@@ -367,7 +491,7 @@ func (s *store) postFailed(ctx context.Context, id, reason string) error {
 }
 
 func (s *store) publishSiteOnly(ctx context.Context, id, by string, at time.Time) error {
-	return s.transition(ctx, id, []string{statusDraft}, `status = 'published', published_by = ?, published_at = ?`, by, unix(at))
+	return s.transition(ctx, id, []string{statusDraft}, `status = 'published', published_by = ?, published_at = ?`, by, s.at(at))
 }
 
 func (s *store) discard(ctx context.Context, id string) error {
@@ -378,14 +502,14 @@ func (s *store) discard(ctx context.Context, id string) error {
 // mastodon_id stays, so the importer never brings the round back.
 func (s *store) retract(ctx context.Context, id, by, reason string, at time.Time) error {
 	return s.transition(ctx, id, []string{statusPublished},
-		`status = 'retracted', retracted_by = ?, retracted_at = ?, retract_reason = ?`, by, unix(at), reason)
+		`status = 'retracted', retracted_by = ?, retracted_at = ?, retract_reason = ?`, by, s.at(at), reason)
 }
 
 // recent lists the latest published or retracted rounds for the signed-in drafts page:
 // the way in to retract one.
 func (s *store) recent(ctx context.Context, limit int) ([]Round, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT `+roundCols+` FROM rounds r WHERE r.status IN ('published','retracted')
-		ORDER BY MAX(r.published_at, r.retracted_at) DESC, r.id DESC LIMIT ?`, limit)
+		ORDER BY CASE WHEN r.status = 'retracted' THEN r.retracted_at ELSE r.published_at END DESC, r.id DESC LIMIT ?`, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -422,7 +546,7 @@ func (s *store) appHistory(ctx context.Context, app string) ([]appVersion, error
 	rows, err := s.db.QueryContext(ctx, `SELECT `+roundCols+`, i.app, i.name, i.component, i.family, i.from_v, i.to_v,
 		i.level, i.security, i.note, i.note_en, i.url, i.upstream, i.raw
 		FROM items i JOIN rounds r ON r.id = i.round_id
-		WHERE r.status = 'published' AND i.raw = 0 AND i.app = ? ORDER BY r.published_at DESC, r.id DESC, i.pos`, app)
+		WHERE r.status = 'published' AND NOT i.raw AND i.app = ? ORDER BY r.published_at DESC, r.id DESC, i.pos`, app)
 	if err != nil {
 		return nil, err
 	}
@@ -430,7 +554,7 @@ func (s *store) appHistory(ctx context.Context, app string) ([]appVersion, error
 	var out []appVersion
 	for rows.Next() {
 		var v appVersion
-		var created, published, retracted int64
+		var created, published, retracted dbTime
 		var it Item
 		if err := rows.Scan(&v.Round.ID, &v.Round.Status, &v.Round.Note, &v.Round.NoteEN, &created, &v.Round.CreatedBy,
 			&published, &v.Round.PublishedBy, &v.Round.MastodonID, &v.Round.MastodonURL, &v.Round.LastError, &v.Round.Imported,
@@ -439,7 +563,7 @@ func (s *store) appHistory(ctx context.Context, app string) ([]appVersion, error
 			&it.URL, &it.Upstream, &it.Raw); err != nil {
 			return nil, err
 		}
-		v.Round.CreatedAt, v.Round.PublishedAt, v.Round.RetractedAt = fromUnix(created), fromUnix(published), fromUnix(retracted)
+		v.Round.CreatedAt, v.Round.PublishedAt, v.Round.RetractedAt = created.t, published.t, retracted.t
 		v.Item = it
 		out = append(out, v)
 	}
@@ -454,11 +578,14 @@ type appSummary struct {
 }
 
 func (s *store) apps(ctx context.Context) ([]appSummary, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT i.app, i.name, i.to_v, i.family, r.published_at, c.n
+	// each app's newest item (newest round, then its first item of that app) and its count
+	rows, err := s.db.QueryContext(ctx, `SELECT app, name, to_v, family, published_at, n FROM (
+		SELECT i.app, i.name, i.to_v, i.family, r.published_at,
+			COUNT(*) OVER (PARTITION BY i.app) AS n,
+			ROW_NUMBER() OVER (PARTITION BY i.app ORDER BY r.published_at DESC, r.id DESC, i.pos) AS rn
 		FROM items i JOIN rounds r ON r.id = i.round_id
-		JOIN (SELECT i2.app, COUNT(*) n, MAX(r2.published_at) last FROM items i2 JOIN rounds r2 ON r2.id = i2.round_id
-		      WHERE r2.status = 'published' AND i2.raw = 0 GROUP BY i2.app) c ON c.app = i.app AND c.last = r.published_at
-		WHERE r.status = 'published' AND i.raw = 0 GROUP BY i.app ORDER BY i.app`)
+		WHERE r.status = 'published' AND NOT i.raw) x
+		WHERE rn = 1 ORDER BY app`)
 	if err != nil {
 		return nil, err
 	}
@@ -466,11 +593,11 @@ func (s *store) apps(ctx context.Context) ([]appSummary, error) {
 	var out []appSummary
 	for rows.Next() {
 		var a appSummary
-		var at int64
+		var at dbTime
 		if err := rows.Scan(&a.App, &a.Name, &a.To, &a.Family, &at, &a.Count); err != nil {
 			return nil, err
 		}
-		a.When = fromUnix(at)
+		a.When = at.t
 		out = append(out, a)
 	}
 	return out, rows.Err()
@@ -484,7 +611,7 @@ type knownItem struct{ Name, Component, App, Family, To, URL string }
 func (s *store) known(ctx context.Context) ([]knownItem, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT i.name, i.component, i.app, i.family, i.to_v, i.url
 		FROM items i JOIN rounds r ON r.id = i.round_id
-		WHERE r.status = 'published' AND i.raw = 0
+		WHERE r.status = 'published' AND NOT i.raw
 		ORDER BY r.published_at DESC, r.id DESC, i.pos LIMIT 2000`)
 	if err != nil {
 		return nil, err
@@ -512,9 +639,9 @@ func (s *store) stats(ctx context.Context, now time.Time) (stats, error) {
 	var st stats
 	err := s.db.QueryRowContext(ctx, `SELECT
 		(SELECT COUNT(*) FROM items i JOIN rounds r ON r.id = i.round_id WHERE r.status = 'published' AND r.published_at >= ?),
-		(SELECT COUNT(*) FROM items i JOIN rounds r ON r.id = i.round_id WHERE r.status = 'published' AND i.security = 1 AND r.published_at >= ?),
+		(SELECT COUNT(*) FROM items i JOIN rounds r ON r.id = i.round_id WHERE r.status = 'published' AND i.security AND r.published_at >= ?),
 		(SELECT COUNT(*) FROM rounds WHERE status = 'published')`,
-		now.Add(-7*24*time.Hour).Unix(), now.Add(-30*24*time.Hour).Unix()).Scan(&st.Week, &st.Security, &st.Rounds)
+		s.at(now.Add(-7*24*time.Hour)), s.at(now.Add(-30*24*time.Hour))).Scan(&st.Week, &st.Security, &st.Rounds)
 	return st, err
 }
 

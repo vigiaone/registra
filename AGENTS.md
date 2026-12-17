@@ -19,10 +19,12 @@ Run it: `go run .` and open http://127.0.0.1:8080. Settings are UPDATES_* variab
 
 | File | What it holds |
 |---|---|
-| `main.go` | config from env (UPDATES_*), commands (`token`, `import-mastodon`), `-healthcheck`, the HTTP server with its timeouts |
+| `main.go` | config from env (UPDATES_*), commands (`token`, `import-mastodon`, `security`, `import-sqlite`), `-healthcheck`, the HTTP server with its timeouts |
 | `model.go` | `Round` and `Item`, `validate` (everything a post carries), `levelOf` |
 | `toot.go` | the post's text (`toot`) and the preview hash |
-| `store.go` | SQLite (goweb/sqlitekit): rounds, items, the status transitions, public queries |
+| `store.go` | PostgreSQL or SQLite (goweb pgkit/sqlitekit, decision 0006): rounds, items, the status transitions, public queries |
+| `importdb.go` | `import-sqlite`: a SQLite file into an empty PostgreSQL database |
+| `testdb_test.go` | `testDB`: each test's database, SQLite or (with `GOWEB_TEST_BACKEND=postgres`) a throwaway PostgreSQL one |
 | `server.go` | routes, security headers, cache rules, panic recovery, rendering |
 | `pages.go` | public pages and the draft pages (edit, publish, discard, retract) |
 | `api.go` | the API on goweb's `api.Router`: public reads (rounds, apps, health) and `POST /api/v1/drafts` (`RequireScope` drafts:write; `/api/drafts` alias until 0.5.0) |
@@ -75,7 +77,11 @@ Run it: `go run .` and open http://127.0.0.1:8080. Settings are UPDATES_* variab
     ([0003](docs/decisions/0003-draft-tokens-and-publishing.md), `TestPublishToMastodon`).
 11. **The post's format is the house format** (`TestTootMatchesPublishedPosts`). Change it only
     with the people who publish, and update the golden files in the same commit.
-12. **Expensive decisions are written down** in `docs/decisions/` (see its README), in the same
+12. **SQL is written once for both databases** (decision 0006): `?` placeholders through the
+    store's `rdb`/`rtx`, nothing SQLite-only, times through `s.at` and `dbTime`, a new
+    PostgreSQL table or column is a new migration in `pgSchema` (never edit a released one).
+    Run the tests on both: `GOWEB_TEST_BACKEND=postgres GOWEB_TEST_POSTGRES=postgres://...`.
+13. **Expensive decisions are written down** in `docs/decisions/` (see its README), in the same
     commit as the change. Read them before undoing something that looks odd.
 
 ## Releasing

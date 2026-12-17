@@ -39,7 +39,8 @@ type config struct {
 	listen     string // address to listen on, host:port; ":8080" listens on every address
 	lang       string // language when the browser asks for neither pt nor en; also the feeds'
 	family     string // bolha (yellow) or gcn (red): the look, see VISUAL.md
-	dataDir    string // the SQLite file and the draft tokens
+	dataDir    string // the draft tokens (and the SQLite file when db is not set)
+	db         string // a postgres:// DSN, or a SQLite file path (default <dataDir>/updates.db)
 	baseURL    string // public URL, no trailing slash (links in posts and feeds)
 	maxChars   int    // the instance's post limit
 	instance   string // the Mastodon instance of the official account
@@ -69,6 +70,7 @@ func loadConfig(withAuth bool) (config, error) {
 		token:      strings.TrimSpace(os.Getenv("UPDATES_MASTODON_TOKEN")),
 		visibility: env("UPDATES_POST_VISIBILITY", "public"),
 	}
+	c.db = env("UPDATES_DB", filepath.Join(c.dataDir, "updates.db"))
 	c.feedIDBase = strings.TrimRight(os.Getenv("UPDATES_FEED_ID_BASE"), "/")
 	tags, err := parseTags(os.Getenv("UPDATES_POST_TAGS"))
 	if err != nil {
@@ -197,6 +199,8 @@ const usage = `registra: the bolha's release log.
                                 import the "Updates" posts already on Mastodon
   registra security <round-id> <app> on|off
                                 correct the security mark of a published item (site only)
+  registra import-sqlite <updates.db>
+                                copy a SQLite database into an empty PostgreSQL one (UPDATES_DB)
 `
 
 func main() {
@@ -217,7 +221,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	st, err := openStore(filepath.Join(cfg.dataDir, "updates.db"))
+	st, err := openStore(cfg.db)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -270,7 +274,7 @@ func runCommand(args []string, out io.Writer) error {
 		fs := flag.NewFlagSet("import-mastodon", flag.ContinueOnError)
 		dry := fs.Bool("dry-run", false, "only report what would be imported")
 		accts := fs.String("accounts", "updates,atualizacoes", "accounts to read, comma-separated")
-		dbPath := fs.String("db", filepath.Join(cfg.dataDir, "updates.db"), "the database file")
+		dbPath := fs.String("db", cfg.db, "the database: a postgres:// DSN or a SQLite file")
 		if err := fs.Parse(args[1:]); err != nil {
 			return err
 		}
@@ -287,7 +291,7 @@ func runCommand(args []string, out io.Writer) error {
 		if len(args) != 4 || (args[3] != "on" && args[3] != "off") {
 			return fmt.Errorf("usage: updates security <round-id> <app> on|off")
 		}
-		st, err := openStore(filepath.Join(cfg.dataDir, "updates.db"))
+		st, err := openStore(cfg.db)
 		if err != nil {
 			return err
 		}
@@ -301,6 +305,16 @@ func runCommand(args []string, out io.Writer) error {
 		}
 		fmt.Fprintf(out, "%d item(s) of %s in %s: security %s\n", n, args[2], args[1], args[3])
 		return nil
+	case "import-sqlite":
+		if len(args) != 2 {
+			return fmt.Errorf("usage: registra import-sqlite <updates.db>")
+		}
+		st, err := openStore(cfg.db)
+		if err != nil {
+			return err
+		}
+		defer st.Close()
+		return st.importSQLite(args[1], out)
 	}
 	return fmt.Errorf("unknown command %q\n\n%s", args[0], usage)
 }

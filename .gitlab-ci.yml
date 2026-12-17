@@ -11,28 +11,19 @@ stages: [security, test, build]
 test:
   stage: test
   image: golang:1.26-alpine
-  # If the tests need PostgreSQL or Redis, add the services here (never skip a test in CI):
-  # services:
-  #   - name: postgres:17-alpine
-  #     alias: postgres
-  #   - name: redis:7.4-alpine
-  #     alias: redis
-  # and the test variables (the test database name must end in _test), e.g.
-  #   POSTGRES_PASSWORD: pg
-  #   POSTGRES_DB: updates_test
-  #   UPDATES_TEST_DB_HOST: postgres
-  #   UPDATES_TEST_REDIS: "redis:6379"
-  # plus, when there is a schema.sql:
-  # before_script:
-  #   - apk add --no-cache postgresql17-client
-  #   - until pg_isready -h postgres -U postgres; do sleep 1; done
-  #   - PGPASSWORD=pg psql -h postgres -U postgres -d updates_test -v ON_ERROR_STOP=1 -f schema.sql
+  # the store's tests run on SQLite and again on PostgreSQL (decision 0006)
+  services:
+    - name: postgres:17-alpine
+      alias: postgres
   variables:
     CGO_ENABLED: "0"
+    POSTGRES_HOST_AUTH_METHOD: trust
+    GOWEB_TEST_POSTGRES: "postgres://postgres@postgres:5432/postgres?sslmode=disable"
   script:
     - go vet ./...
     - test -z "$(gofmt -l .)"
     - go test -p 1 ./...
+    - GOWEB_TEST_BACKEND=postgres go test -p 1 ./...
     - go install golang.org/x/vuln/cmd/govulncheck@v1.9.0
     - "$(go env GOPATH)/bin/govulncheck ./..."
 

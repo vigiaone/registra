@@ -137,8 +137,9 @@ whoever wrote it. Here the data is structured and the post is generated from it.
    again, compared with the preview's hash and posted with the round id as idempotency key. If
    the answer is lost, the round stays locked and the retry looks for its link on the account
    before posting.
-3. The public pages and feeds read only published rounds from SQLite
-   ([decision 0002](docs/decisions/0002-sqlite-rounds.md)).
+3. The public pages and feeds read only published rounds from the database, PostgreSQL or
+   SQLite ([decisions 0002](docs/decisions/0002-sqlite-rounds.md) and
+   [0006](docs/decisions/0006-postgresql.md)).
 
 Sign-in, CSRF and the tokens come from the `goweb` module; the look from `open/gcn/ui`.
 
@@ -150,17 +151,20 @@ docker compose up -d
 docker exec -it registra /registra token add claude --days 365
 docker exec -it registra /registra import-mastodon -dry-run   # then without -dry-run
 docker exec -it registra /registra security <round-id> <app> on   # an imported fix that did not say so
+docker exec -it registra /registra import-sqlite /data/updates.db  # once, from SQLite into an empty PostgreSQL
 ```
 
-It listens on 127.0.0.1:8080; put it behind your reverse proxy with HTTPS. Data (SQLite and the
-draft tokens) lives in `UPDATES_DATA_DIR` (`/data` in the image). Settings:
+It listens on 127.0.0.1:8080; put it behind your reverse proxy with HTTPS. The rounds live in
+PostgreSQL (`UPDATES_DB`) or in a SQLite file; the draft tokens in `UPDATES_DATA_DIR` (`/data` in
+the image). Settings:
 
 | Variable | Default | Meaning |
 |---|---|---|
 | `UPDATES_LISTEN` | `:8080` | address to listen on; the healthcheck follows it |
 | `UPDATES_LANG` | `pt` | language when the browser asks for neither pt nor en; the feeds' language |
 | `UPDATES_FAMILY` | `bolha` | the look: `bolha` (yellow) or `gcn` (red) |
-| `UPDATES_DATA_DIR` | `data` | the SQLite file and the draft tokens |
+| `UPDATES_DATA_DIR` | `data` | the draft tokens, and the SQLite file when `UPDATES_DB` is not set |
+| `UPDATES_DB` | `<UPDATES_DATA_DIR>/updates.db` | the database: a `postgres://` DSN or a SQLite file |
 | `UPDATES_BASE_URL`, `UPDATES_SECRET` | | sign-in (goweb): public URL, 32+ character secret |
 | `UPDATES_INSTANCE`, `UPDATES_CLIENT_ID`, `UPDATES_CLIENT_SECRET`, `UPDATES_ROLES` | | the Mastodon app for sign-in and the roles that sign in |
 | `UPDATES_MASTODON_INSTANCE` | `https://bolha.us` | where the official account lives |
