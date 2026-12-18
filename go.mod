@@ -3,7 +3,7 @@ module gitlab.gutocarvalho.net/open/bolha/registra
 go 1.26.0
 
 require (
-	gitlab.gutocarvalho.net/open/gcn/goweb v0.11.0
+	gitlab.gutocarvalho.net/open/gcn/goweb v0.12.0
 	golang.org/x/net v0.63.0
 )
 
@@ -28,5 +28,3 @@ require (
 	modernc.org/sqlite v1.62.0 // indirect
 	rsc.io/qr v0.2.0 // indirect
 )
-
-replace gitlab.gutocarvalho.net/open/gcn/goweb => ../../gcn/goweb
