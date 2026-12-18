@@ -12,6 +12,7 @@ published as `registry.gutocarvalho.net/images/updates:<version>-<build>`.
 
 ### Changed
 - The look is open/gcn/ui 0.3.0 (the Ubuntu font, served by the app; the period tabs).
+- The header links the release notes ("Novidades"), as in the other apps of the family.
 
 ## 0.7.0 — 2026-12-17
 

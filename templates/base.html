@@ -22,6 +22,7 @@
     {{/* always shown: signed out, /drafts sends to the sign-in and back */}}
     <a class="toggle" href="/drafts"{{if eq .Path "/drafts"}} aria-current="page"{{end}}>{{.T.nav_drafts}}</a>
     <a class="toggle" href="/feed.xml">RSS</a>
+    <a class="toggle" href="/release-notes"{{if eq .Path "/release-notes"}} aria-current="page"{{end}}>{{.T.notes}}</a>
     <span class="langsel"><a href="?lang=pt"{{if eq .Lang "pt"}} aria-current="true"{{end}}>PT</a>·<a href="?lang=en"{{if eq .Lang "en"}} aria-current="true"{{end}}>EN</a></span>
   </nav>
 </header>
