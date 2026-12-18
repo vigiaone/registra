@@ -127,3 +127,39 @@ func TestAPIOwnDrafts(t *testing.T) {
 		t.Error("the API posted")
 	}
 }
+
+// TestDraftAPIFailuresCountPerClient: behind the proxy, five bad tokens from one client must
+// not lock the other agents out (they all arrive from the proxy's address).
+func TestDraftAPIFailuresCountPerClient(t *testing.T) {
+	cfg, err := loadConfigFrom(func(k string) string {
+		return map[string]string{"UPDATES_DATA": t.TempDir(), "UPDATES_TRUSTED_PROXIES": "192.0.2.1"}[k]
+	}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := newFixture(t, true)
+	withProxies := f.s.cfg
+	withProxies.proxies = cfg.proxies
+	s, err := newServer(withProxies, f.s.st, f.s.tmpl)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(s.tokens.TrustedProxies) != 1 {
+		t.Fatalf("UPDATES_TRUSTED_PROXIES not passed to the draft tokens: %v", s.tokens.TrustedProxies)
+	}
+	f.s.tokens.TrustedProxies = s.tokens.TrustedProxies
+	good := f.token()
+	call := func(client, tok string) int {
+		// httptest's RemoteAddr is 192.0.2.1, the proxy
+		return f.do("GET", "/api/v1/drafts", nil, map[string]string{"X-Forwarded-For": client, "Authorization": "Bearer " + tok}).Code
+	}
+	for i := 0; i < 8; i++ {
+		call("203.0.113.9", "updates_wrong")
+	}
+	if code := call("203.0.113.9", "updates_wrong"); code != 429 {
+		t.Errorf("the failing client: %d, want 429", code)
+	}
+	if code := call("198.51.100.7", good); code != 200 {
+		t.Errorf("another agent with a good token: %d, want 200", code)
+	}
+}

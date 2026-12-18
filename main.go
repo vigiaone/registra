@@ -14,6 +14,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -37,15 +38,16 @@ var assetFS embed.FS
 // config holds every setting. All of them come from UPDATES_* environment variables
 // (see .env.example); nothing is read from disk.
 type config struct {
-	listen     string // address to listen on, host:port; ":8080" listens on every address
-	lang       string // language when the browser asks for neither pt nor en; also the feeds'
-	family     string // bolha (yellow) or gcn (red): the look, see VISUAL.md
-	dataDir    string // the draft tokens (and the SQLite file when db is not set)
-	db         string // a postgres:// DSN, or a SQLite file path (default <dataDir>/updates.db)
-	baseURL    string // public URL, no trailing slash (links in posts and feeds)
-	maxChars   int    // the instance's post limit
-	instance   string // the Mastodon instance of the official account
-	token      string // the official account's token; empty = posting off
+	listen     string         // address to listen on, host:port; ":8080" listens on every address
+	lang       string         // language when the browser asks for neither pt nor en; also the feeds'
+	family     string         // bolha (yellow) or gcn (red): the look, see VISUAL.md
+	dataDir    string         // the draft tokens (and the SQLite file when db is not set)
+	db         string         // a postgres:// DSN, or a SQLite file path (default <dataDir>/updates.db)
+	proxies    []netip.Prefix // whose X-Forwarded-For the draft API's failure limit believes
+	baseURL    string         // public URL, no trailing slash (links in posts and feeds)
+	maxChars   int            // the instance's post limit
+	instance   string         // the Mastodon instance of the official account
+	token      string         // the official account's token; empty = posting off
 	visibility string
 	feedIDBase string // base of the feed entry ids; kept on the first domain so readers see no repeats
 	tags       string // hashtags that close every post, space separated; empty = none
@@ -126,6 +128,9 @@ func loadConfigFrom(get func(string) string, withAuth bool) (config, error) {
 		return c, fmt.Errorf("UPDATES_MAX_CHARS must be a number from 200 to 100000 (the instance's post limit)")
 	}
 	c.maxChars = n
+	if c.proxies, err = auth.ParseProxies(get("UPDATES_TRUSTED_PROXIES")); err != nil {
+		return c, fmt.Errorf("UPDATES_TRUSTED_PROXIES: %w", err)
+	}
 	if withAuth {
 		if c.auth, err = auth.FromEnv("UPDATES", get, c.dataDir); err != nil {
 			return c, err
@@ -195,7 +200,11 @@ func draftTokens(dataDir string) *auth.Tokens {
 }
 
 func newServer(cfg config, st *store, tmpl *template.Template) (*server, error) {
-	s := &server{cfg: cfg, tmpl: tmpl, st: st, tokens: draftTokens(cfg.dataDir), now: time.Now,
+	tk := draftTokens(cfg.dataDir)
+	// per client behind the proxy: otherwise every caller shares the gateway's address and
+	// five bad tokens lock every agent out
+	tk.TrustedProxies = cfg.proxies
+	s := &server{cfg: cfg, tmpl: tmpl, st: st, tokens: tk, now: time.Now,
 		masto: &mastodon{instance: cfg.instance, token: cfg.token, client: &http.Client{Timeout: 15 * time.Second}}}
 	s.setPosting(cfg)
 	ac := cfg.auth

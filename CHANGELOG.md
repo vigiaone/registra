@@ -5,6 +5,11 @@ published as `registry.gutocarvalho.net/images/updates:<version>-<build>`.
 
 ## 0.7.1 — 2026-12-18
 
+### Security
+- `UPDATES_TRUSTED_PROXIES`: the draft API's failure limit counts per client behind the proxy.
+  Before, five bad tokens from anyone made every agent, good tokens included, get 429 for
+  15 minutes, because they all arrived from the gateway's address.
+
 ### Changed
 - The look is open/gcn/ui 0.3.0 (the Ubuntu font, served by the app; the period tabs).
 

@@ -189,6 +189,7 @@ is refused and the last good one stays. Without the file the variables do it all
 | `UPDATES_FEED_ID_BASE` | | base of the feed entry ids, when it must stay on an older domain (here `https://updates.bolha.io`) |
 | `UPDATES_POST_TAGS` | | hashtags that close every post, such as `#bolhaverso`; empty = none |
 | `UPDATES_MAX_CHARS` | `2400` | the instance's post limit |
+| `UPDATES_TRUSTED_PROXIES` | empty | whose `X-Forwarded-For` the draft API's failure limit believes: the address the edge connects from, as the container sees it (without it every caller behind the proxy shares one address) |
 
 ## Versions
 
