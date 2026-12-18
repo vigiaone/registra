@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"html/template"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -156,7 +157,8 @@ type searchData struct {
 	Page    int
 	Prev    int
 	Next    int
-	QS      string // the query string without the page, for the pager links
+	PrevURL template.URL // the pager links, built here: the template would escape the query again
+	NextURL template.URL
 }
 
 // handleSearch: the form, and the results when something was asked. Public and cacheable like
@@ -193,7 +195,20 @@ func (s *server) handleSearch(w http.ResponseWriter, r *http.Request) {
 				keep.Set(k, x)
 			}
 		}
-		d.QS = keep.Encode()
+		page := func(n int) template.URL {
+			k := url.Values{}
+			for key, vals := range keep {
+				k[key] = vals
+			}
+			k.Set("page", strconv.Itoa(n))
+			return template.URL("/search?" + k.Encode()) // #nosec G203 -- every value went through url.Values.Encode
+		}
+		if d.Prev > 0 {
+			d.PrevURL = page(d.Prev)
+		}
+		if d.Next > 0 {
+			d.NextURL = page(d.Next)
+		}
 	}
 	p := s.newPage(w, r)
 	p.Data = d

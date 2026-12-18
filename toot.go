@@ -84,12 +84,14 @@ func toot(r Round, link, tags string) string {
 
 // roundHash binds a publish form to what the page showed: the post's text and everything
 // else the site will show (notes, levels, security marks). If the round changed after the
-// page was opened, the hash no longer matches and nothing is published.
-func roundHash(r Round, text string) string {
+// page was opened, the hash no longer matches and nothing is published. The visibility is in
+// it too: registra.yaml can change it while the page is open.
+func roundHash(r Round, text, visibility string) string {
 	data, _ := json.Marshal(struct {
 		Text, Note, NoteEN string
 		Items              []Item
-	}{text, r.Note, r.NoteEN, r.Items})
+		Visibility         string
+	}{text, r.Note, r.NoteEN, r.Items, visibility})
 	sum := sha256.Sum256(data)
 	return hex.EncodeToString(sum[:])
 }

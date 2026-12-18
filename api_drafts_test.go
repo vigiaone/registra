@@ -51,7 +51,7 @@ func TestAPIOwnDrafts(t *testing.T) {
 		}
 	}
 	// someone else's round is not found, whatever the verb
-	for _, id := range []string{theirs, person, "2099-01-01-01"} {
+	for _, id := range []string{theirs, person, "2099-01-01-01", "nope", "2026-11-22-01x"} {
 		for _, m := range []string{"GET", "PUT", "DELETE"} {
 			if w := f.do(m, "/api/v1/drafts/"+id, strings.NewReader(good), h(mine)); w.Code != 404 {
 				t.Errorf("%s %s by another token: %d", m, id, w.Code)

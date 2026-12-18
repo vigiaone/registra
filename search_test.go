@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -95,6 +96,18 @@ func TestSearch(t *testing.T) {
 	body := f.get("/search?q=cofre+gcn").Body.String()
 	if !strings.Contains(body, "<strong>2</strong>") || !strings.Contains(body, "Cofre GCN") || strings.Contains(body, "Cofre Bolha") {
 		t.Errorf("search page results")
+	}
+	// the pager keeps the filters (regression: the template once escaped the query twice)
+	for i := 0; i <= searchPerPage; i++ {
+		d := f.draft(Round{Items: []Item{{App: "kuma", Name: "Uptime Kuma", Family: "gcn", From: "2.0." + strconv.Itoa(i), To: "2.0." + strconv.Itoa(i+1)}}})
+		f.s.st.publishSiteOnly(ctx, d.ID, "x", day)
+	}
+	body = f.get("/search?q=kuma&family=gcn").Body.String()
+	if !strings.Contains(body, `href="/search?family=gcn&amp;page=2&amp;q=kuma"`) {
+		t.Fatalf("pager link missing:\n%s", body)
+	}
+	if body := f.get("/search?family=gcn&page=2&q=kuma").Body.String(); !strings.Contains(body, "<strong>31</strong>") || !strings.Contains(body, "2.0.0") {
+		t.Error("page 2 lost the query")
 	}
 	if w := f.get("/search?family=x"); w.Code != 400 || !strings.Contains(w.Body.String(), `role="alert"`) {
 		t.Errorf("bad search page: %d", w.Code)

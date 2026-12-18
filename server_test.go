@@ -655,6 +655,16 @@ func TestPublishToMastodon(t *testing.T) {
 	if f.masto.postCount() != 0 {
 		t.Fatal("posted with a stale hash")
 	}
+	// registra.yaml changed the visibility after the page was opened: refused, never posted
+	// with a visibility the person did not see.
+	cfg := f.s.cfg
+	cfg.visibility = "direct"
+	f.s.setPosting(cfg)
+	if w := f.post("/drafts/"+d.ID+"/publish", url.Values{"hash": {hash}, "mode": {"mastodon"}, "csrf": {csrf}}, "same-origin", c, cc); w.Code != 409 || f.masto.postCount() != 0 {
+		t.Fatalf("visibility changed under the page: %d, %d posts", w.Code, f.masto.postCount())
+	}
+	f.s.setPosting(f.s.cfg)
+	hash, csrf, cc = f.draftForm(d.ID, c)
 	w := f.post("/drafts/"+d.ID+"/publish", url.Values{"hash": {hash}, "mode": {"mastodon"}, "csrf": {csrf}}, "same-origin", c, cc)
 	if w.Code != 303 || w.Header().Get("Location") != "/r/"+d.ID {
 		t.Fatalf("publish: %d %s", w.Code, w.Body.String())
@@ -732,7 +742,7 @@ func TestViewerCannotPublishOrEdit(t *testing.T) {
 	if w.Code != 200 || reHash.MatchString(w.Body.String()) || strings.Contains(w.Body.String(), `action="/drafts/`+d.ID+`"`) {
 		t.Fatalf("viewer page: %d", w.Code)
 	}
-	if w := f.post("/drafts/"+d.ID+"/publish", url.Values{"hash": {roundHash(d, toot(d, f.s.link(d.ID), f.s.cfg.tags))}, "mode": {"mastodon"}}, "same-origin", c); w.Code != 403 {
+	if w := f.post("/drafts/"+d.ID+"/publish", url.Values{"hash": {roundHash(d, toot(d, f.s.link(d.ID), f.s.cfg.tags), "public")}, "mode": {"mastodon"}}, "same-origin", c); w.Code != 403 {
 		t.Errorf("viewer publish: %d", w.Code)
 	}
 	if w := f.post("/drafts/"+d.ID+"/discard", nil, "same-origin", c); w.Code != 403 {

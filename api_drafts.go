@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"regexp"
 	"unicode/utf8"
 
 	"gitlab.gutocarvalho.net/open/gcn/goweb/api"
@@ -147,6 +148,10 @@ func (s *server) readDraft(w http.ResponseWriter, r *http.Request, id string) (R
 	return rd, true
 }
 
+// reRoundID is the shape of a round id (YYYY-MM-DD-NN): only such an id takes a round lock,
+// so made-up ids never grow the lock map.
+var reRoundID = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}-\d{2,3}$`)
+
 // notDraft answers a change to a round that is no longer a draft.
 func notDraft(w http.ResponseWriter, status string) {
 	api.Fail(w, http.StatusConflict, struct {
@@ -157,6 +162,10 @@ func notDraft(w http.ResponseWriter, status string) {
 
 // PUT /api/v1/drafts/{id}: replace the note and the items of this token's draft.
 func (s *server) apiPutDraft(w http.ResponseWriter, r *http.Request) {
+	if !reRoundID.MatchString(r.PathValue("id")) {
+		api.Fail(w, http.StatusNotFound, api.Problem{Error: "not_found", Message: "no such draft"})
+		return
+	}
 	defer s.lockRound(r.PathValue("id"))() // never between a person's publish check and the post
 	cur, by, ok := s.ownRound(w, r)
 	if !ok {
@@ -193,6 +202,10 @@ func (s *server) apiPutDraft(w http.ResponseWriter, r *http.Request) {
 // DELETE /api/v1/drafts/{id}: discard this token's draft (it stays in the database as
 // discarded, like a discard on the page, and frees a place under the cap).
 func (s *server) apiDeleteDraft(w http.ResponseWriter, r *http.Request) {
+	if !reRoundID.MatchString(r.PathValue("id")) {
+		api.Fail(w, http.StatusNotFound, api.Problem{Error: "not_found", Message: "no such draft"})
+		return
+	}
 	defer s.lockRound(r.PathValue("id"))()
 	cur, by, ok := s.ownRound(w, r)
 	if !ok {

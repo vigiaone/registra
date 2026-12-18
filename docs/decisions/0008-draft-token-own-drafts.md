@@ -24,6 +24,11 @@ MCP server.
 - Publishing, retracting and the security mark stay with a person behind sign-in (0003). A
   session never reaches these routes.
 
+- Ownership follows the token's name (`token:<name>`, as `created_by` has always said), so a
+  rotated token keeps its drafts. Token names are therefore unique by convention: two live
+  tokens with the same name share their drafts, and a new token takes over the drafts of a
+  revoked one with its name. Only an operator creates tokens.
+
 ## Consequences
 
 A leaked draft token can now also change or discard the drafts it made, still never publish.

@@ -224,7 +224,7 @@ func (s *server) draftPage(w http.ResponseWriter, r *http.Request, status int, d
 	if !d.New {
 		d.Link = s.link(d.Round.ID)
 		d.Preview = toot(d.Round, d.Link, s.posting().tags)
-		d.Hash = roundHash(d.Round, d.Preview)
+		d.Hash = roundHash(d.Round, d.Preview, s.posting().visibility)
 		d.Chars = utf8.RuneCountInString(d.Preview)
 	}
 	d.Max = s.posting().maxChars
@@ -415,7 +415,7 @@ func (s *server) handlePublish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	text := toot(rd, s.link(rd.ID), s.posting().tags)
-	if r.PostFormValue("hash") != roundHash(rd, text) {
+	if r.PostFormValue("hash") != roundHash(rd, text, s.posting().visibility) {
 		s.draftPage(w, r, http.StatusConflict, draftData{Round: rd, Message: "changed"})
 		return
 	}
@@ -455,7 +455,8 @@ func (s *server) handlePublish(w http.ResponseWriter, r *http.Request) {
 	// Locked now (no edit passes a "publishing" round): read it again, so what goes out is
 	// exactly what the person saw, even if someone saved between the check and the lock.
 	locked, err := s.st.get(ctx, rd.ID)
-	if err == nil && roundHash(locked, toot(locked, s.link(rd.ID), s.posting().tags)) != r.PostFormValue("hash") {
+	live := s.posting() // one read: the hash checks the same settings the post uses
+	if err == nil && roundHash(locked, toot(locked, s.link(rd.ID), live.tags), live.visibility) != r.PostFormValue("hash") {
 		err = errState
 	}
 	if err != nil {
@@ -482,7 +483,7 @@ func (s *server) handlePublish(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if !found {
-		st, err = s.masto.post(ctx, text, rd.ID, s.posting().visibility)
+		st, err = s.masto.post(ctx, toot(locked, s.link(rd.ID), live.tags), rd.ID, live.visibility)
 	}
 	if err != nil {
 		log.Printf("round %s: post failed: %v", rd.ID, err)
