@@ -1,12 +1,12 @@
 # VISUAL.md — the look of our apps
 
-<!-- open/gcn/ui 0.2.0 — copied by sync.sh; change it in open/gcn/ui, not in the copy. -->
+<!-- open/gcn/ui 0.3.0 — copied by sync.sh; change it in open/gcn/ui, not in the copy. -->
 
 Every web app we build looks like one family. The reference is **numeros**
 (`open/bolha/numeros`); atualiza and id follow it too. The stylesheet and this document live in
 **`open/gcn/ui`**: `sync.sh` copies them into each app (`assets/style.css`, `VISUAL.md`),
 `check.sh` checks an app against the rules below, and `examples/layout.html` is the markup to
-start from. `open/bolha/registra` carries a synced copy, so a new app starts in the look.
+start from. `open/gcn/go-app-template` carries a synced copy, so a new app starts in the look.
 
 Two families, same tokens and components, different accent:
 
@@ -16,7 +16,7 @@ Two families, same tokens and components, different accent:
 | **gcn** | `open/gcn/*`, gutocarvalho.net tools | red `#D7263D` / `#FF4D5E` | gutocarvalho.net |
 
 `<html data-family="gcn">` switches the accent; in the Go template, `new.sh` sets it from the
-project's path (`UPDATES_FAMILY`).
+project's path (`GOAPP_FAMILY`).
 
 ## Rules (must)
 
@@ -48,7 +48,7 @@ project's path (`UPDATES_FAMILY`).
    numbers as `.tiles`, the important one `.tile.hl`.
 9. **Pills for everything you click or that marks something**: primary button in the accent
    (`--on-accent` text), secondary with a border; tabs, filters, language and labels are pills
-   (999px), not underlined links. Inputs and cards: 10–16px radius.
+   (999px), not underlined links; period tabs are a `.wins` nav. Inputs and cards: 10–16px radius.
 10. **Footer, fixed format**: `<app> X.Y.Z-BUILD · source code · part of bolha.io` (or
     gutocarvalho.net). Extras (release notes, upstream credit) go after. The version links to
     the release notes, not to the registry.
@@ -64,7 +64,7 @@ project's path (`UPDATES_FAMILY`).
 ## Class names the stylesheet owns
 
 An app's own CSS must not reuse these names for something else (ajuda's category cards were
-`.cat`, the section title, and grew its 40px margin): `.accent`, `.brand`, `.btn`, `.bubble`, `.card`, `.cat`, `.danger`, `.hero`, `.hl`, `.info`, `.kicker`, `.lab`, `.langsel`, `.lede`, `.legend`, `.mono`, `.ok`, `.pill`, `.prose`, `.release`, `.relnotes`, `.rule`, `.secondary`, `.small`, `.stamp`, `.tile`, `.tiles`, `.toggle`, `.top`, `.toplinks`, `.val`, `.warn`, `.when`, `.wrap`.
+`.cat`, the section title, and grew its 40px margin): `.accent`, `.brand`, `.btn`, `.bubble`, `.card`, `.cat`, `.danger`, `.hero`, `.hl`, `.info`, `.kicker`, `.lab`, `.langsel`, `.lede`, `.legend`, `.mono`, `.ok`, `.pill`, `.prose`, `.release`, `.relnotes`, `.rule`, `.secondary`, `.small`, `.stamp`, `.tile`, `.tiles`, `.toggle`, `.top`, `.toplinks`, `.val`, `.warn`, `.when`, `.wins`, `.wrap`.
 Overriding one of them on purpose (numeros's own sizes) is fine; reusing the name for another
 thing is not.
 

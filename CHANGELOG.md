@@ -3,6 +3,11 @@
 All notable changes to updates. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/updates:<version>-<build>`.
 
+## 0.7.1 — 2026-12-18
+
+### Changed
+- The look is open/gcn/ui 0.3.0 (the Ubuntu font, served by the app; the period tabs).
+
 ## 0.7.0 — 2026-12-17
 
 ### Added
