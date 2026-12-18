@@ -3,6 +3,11 @@
 All notable changes to updates. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/updates:<version>-<build>`.
 
+## 0.8.1 — 2026-12-18
+
+### Fixed
+- goweb v0.13.0: the reporter no longer panics when the app stops in the middle of a send.
+
 ## 0.8.0 — 2026-12-18
 
 ### Added
