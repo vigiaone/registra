@@ -180,6 +180,8 @@ func TestReportSettings(t *testing.T) {
 		"vigia_central:\n  url: https://central.example\n",
 		"vigia_central:\n  url: https://central.example\n  token: abc\n",
 		"vigia_central:\n  url: https://central.example\n  token_env: not a name\n",
+		// another secret of the app cannot be sent to the central
+		"vigia_central:\n  url: https://central.example\n  token_env: UPDATES_MASTODON_TOKEN\n",
 	} {
 		if _, err := parseConfigFile([]byte(bad)); err == nil {
 			t.Errorf("accepted %q", bad)
