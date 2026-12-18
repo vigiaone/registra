@@ -20,7 +20,8 @@ exact post and publishes it to the site and, in the same click, to the
 ## Using it
 
 **Everyone** sees the published rounds, newest first and grouped by day, with filters (bolha,
-gcn, security), a page per app with its whole history (`/apps/<app>`), and feeds
+gcn, security), a page per app with its whole history (`/apps/<app>`), a search (`/search`: words
+from the app, versions and notes, by family, security fixes only, a period), and feeds
 (`/feed.xml` Atom, `/feed.json` JSON Feed with the structured items). Pages are in Portuguese
 and English.
 
@@ -52,8 +53,12 @@ also served at `GET /api/v1/openapi.json`; a test fails when a route and the doc
 | `GET /api/v1/rounds/{id}` | public | one published round |
 | `GET /api/v1/apps` | public | every app with its latest version |
 | `GET /api/v1/apps/{app}` | public | every published version of one app |
+| `GET /api/v1/search?q=&app=&family=&security=&from=&to=&limit=&offset=` | public | matching published items, newest first, with `total` (the site's `/search`) |
+| `GET /api/v1/config` | public | the settings in force and the state of `registra.yaml` |
 | `GET /api/v1/health` | public | `app`, `version`, `status` (ok/degraded/down), `checks` |
 | `POST /api/v1/drafts` | token with `drafts:write` | creates a draft (below) |
+| `GET /api/v1/drafts`, `GET /api/v1/drafts/{id}` | the same token | its own drafts; one of its rounds in any state (published: its links) |
+| `PUT /api/v1/drafts/{id}`, `DELETE /api/v1/drafts/{id}` | the same token | changes or discards its own draft, while it is a draft |
 
 Reads show what the site shows: published rounds only, never a draft or who published.
 Errors are `{"error": "<code>", "message": "...", "fields": [...]}`; times are RFC 3339 UTC.
@@ -75,8 +80,11 @@ per item: `app` (a slug that groups the history), `name`, `component` (a part of
 app), `family` (`bolha`, `gcn`, `both`), `from`, `to`, `level` (`patch`, `minor`, `major`,
 `rebuild`; computed from the versions when left out), `security`, `note`, `note_en`, `url`
 (the host, without `https://`), `upstream` (https). A refusal (422) lists the fields to fix
-(`item` counts from 0). A draft token holds the `drafts:write` scope and only creates drafts;
-it never publishes or opens a page. `POST /api/drafts` (before 0.4.0) still works until 0.5.0. Tokens:
+(`item` counts from 0). A draft token holds the `drafts:write` scope: it creates drafts and
+sees, changes (`PUT`, the same body) and discards (`DELETE`) its own, while they are drafts; any
+other round is 404 to it. It never publishes or opens a page
+([0003](docs/decisions/0003-draft-tokens-and-publishing.md), [0008](docs/decisions/0008-draft-token-own-drafts.md)).
+`POST /api/drafts` (before 0.4.0) still works. Tokens:
 `registra token add <name> [--days N]`, `registra token list`, `registra token revoke <id>`.
 
 ## Testing and security
@@ -156,10 +164,18 @@ docker exec -it registra /registra import-sqlite /data/updates.db  # once, from 
 
 It listens on 127.0.0.1:8080; put it behind your reverse proxy with HTTPS. The rounds live in
 PostgreSQL (`UPDATES_DB`) or in a SQLite file; the draft tokens in `UPDATES_DATA_DIR` (`/data` in
-the image). Settings:
+the image).
+
+**Settings.** The global settings go in `registra.yaml`
+([example](examples/registra.yaml), [decision 0007](docs/decisions/0007-yaml-settings.md)), named
+by `UPDATES_CONFIG`; each key stands for one variable below and wins over it. Secrets and where the
+process runs stay in the environment. The file is read again every 30 s: the posting settings
+change at once, the others on restart (`GET /api/v1/config` lists them); a file that does not load
+is refused and the last good one stays. Without the file the variables do it all:
 
 | Variable | Default | Meaning |
 |---|---|---|
+| `UPDATES_CONFIG` | | the path of `registra.yaml` (mount its directory: the file is replaced, not edited) |
 | `UPDATES_LISTEN` | `:8080` | address to listen on; the healthcheck follows it |
 | `UPDATES_LANG` | `pt` | language when the browser asks for neither pt nor en; the feeds' language |
 | `UPDATES_FAMILY` | `bolha` | the look: `bolha` (yellow) or `gcn` (red) |

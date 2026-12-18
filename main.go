@@ -25,6 +25,7 @@ import (
 	_ "time/tzdata" // the rounds are dated in America/Sao_Paulo; distroless has no zoneinfo
 
 	"gitlab.gutocarvalho.net/open/gcn/goweb/auth"
+	"gitlab.gutocarvalho.net/open/gcn/goweb/confkit"
 )
 
 //go:embed templates/*.html
@@ -48,6 +49,8 @@ type config struct {
 	visibility string
 	feedIDBase string // base of the feed entry ids; kept on the first domain so readers see no repeats
 	tags       string // hashtags that close every post, space separated; empty = none
+	roles      string // UPDATES_ROLES as given (shown by /api/v1/config)
+	signIn     string // UPDATES_INSTANCE (shown by /api/v1/config)
 	auth       auth.Config
 }
 
@@ -58,8 +61,31 @@ func env(key, fallback string) string {
 	return fallback
 }
 
-// loadConfig reads the settings. withAuth: the web server needs sign-in; the commands don't.
-func loadConfig(withAuth bool) (config, error) {
+// dbTarget is where the database is: UPDATES_DB, or updates.db in UPDATES_DATA_DIR. Only the
+// environment sets it (the database holds registra.yaml's last good copy).
+func dbTarget(get func(string) string) string {
+	if v := get("UPDATES_DB"); v != "" {
+		return v
+	}
+	dir := get("UPDATES_DATA_DIR")
+	if dir == "" {
+		dir = "data"
+	}
+	return filepath.Join(dir, "updates.db")
+}
+
+// loadConfig reads the settings from the environment alone.
+func loadConfig(withAuth bool) (config, error) { return loadConfigFrom(os.Getenv, withAuth) }
+
+// loadConfigFrom reads the settings through get: the environment, or registra.yaml over it
+// (fileSettings.over, decision 0007). withAuth: the web server needs sign-in; the commands don't.
+func loadConfigFrom(get func(string) string, withAuth bool) (config, error) {
+	env := func(key, fallback string) string {
+		if v := get(key); v != "" {
+			return v
+		}
+		return fallback
+	}
 	c := config{
 		listen:     env("UPDATES_LISTEN", ":8080"),
 		lang:       env("UPDATES_LANG", "pt"),
@@ -67,12 +93,13 @@ func loadConfig(withAuth bool) (config, error) {
 		dataDir:    env("UPDATES_DATA_DIR", "data"),
 		baseURL:    strings.TrimRight(env("UPDATES_BASE_URL", ""), "/"),
 		instance:   strings.TrimRight(env("UPDATES_MASTODON_INSTANCE", "https://bolha.us"), "/"),
-		token:      strings.TrimSpace(os.Getenv("UPDATES_MASTODON_TOKEN")),
+		token:      strings.TrimSpace(get("UPDATES_MASTODON_TOKEN")),
 		visibility: env("UPDATES_POST_VISIBILITY", "public"),
 	}
-	c.db = env("UPDATES_DB", filepath.Join(c.dataDir, "updates.db"))
-	c.feedIDBase = strings.TrimRight(os.Getenv("UPDATES_FEED_ID_BASE"), "/")
-	tags, err := parseTags(os.Getenv("UPDATES_POST_TAGS"))
+	c.db = dbTarget(get)
+	c.feedIDBase = strings.TrimRight(get("UPDATES_FEED_ID_BASE"), "/")
+	c.roles, c.signIn = get("UPDATES_ROLES"), strings.TrimRight(get("UPDATES_INSTANCE"), "/")
+	tags, err := parseTags(get("UPDATES_POST_TAGS"))
 	if err != nil {
 		return c, err
 	}
@@ -100,7 +127,7 @@ func loadConfig(withAuth bool) (config, error) {
 	}
 	c.maxChars = n
 	if withAuth {
-		if c.auth, err = auth.FromEnv("UPDATES", os.Getenv, c.dataDir); err != nil {
+		if c.auth, err = auth.FromEnv("UPDATES", get, c.dataDir); err != nil {
 			return c, err
 		}
 		c.baseURL = c.auth.BaseURL
@@ -169,8 +196,8 @@ func draftTokens(dataDir string) *auth.Tokens {
 
 func newServer(cfg config, st *store, tmpl *template.Template) (*server, error) {
 	s := &server{cfg: cfg, tmpl: tmpl, st: st, tokens: draftTokens(cfg.dataDir), now: time.Now,
-		masto: &mastodon{instance: cfg.instance, token: cfg.token, visibility: cfg.visibility,
-			client: &http.Client{Timeout: 15 * time.Second}}}
+		masto: &mastodon{instance: cfg.instance, token: cfg.token, client: &http.Client{Timeout: 15 * time.Second}}}
+	s.setPosting(cfg)
 	ac := cfg.auth
 	ac.Title, ac.Family, ac.Version = "registra", cfg.family, version
 	ac.Lang = s.language
@@ -217,15 +244,20 @@ func main() {
 	if *health {
 		os.Exit(healthcheck())
 	}
-	cfg, err := loadConfig(true)
-	if err != nil {
-		log.Fatal(err)
-	}
-	st, err := openStore(cfg.db)
+	// the database first (only the environment says where): registra.yaml's last good copy lives there
+	st, err := openStore(dbTarget(os.Getenv))
 	if err != nil {
 		log.Fatal(err)
 	}
 	defer st.Close()
+	cf, err := openConfigFile(st)
+	if err != nil {
+		log.Fatal(err)
+	}
+	cfg, err := loadConfigFrom(cf.settings().over(os.Getenv), true)
+	if err != nil {
+		log.Fatal(err)
+	}
 	tmpl, err := parseTemplates()
 	if err != nil {
 		log.Fatal(err)
@@ -233,6 +265,15 @@ func main() {
 	s, err := newServer(cfg, st, tmpl)
 	if err != nil {
 		log.Fatal(err)
+	}
+	s.file = cf
+	if cf.rl != nil {
+		_, status := cf.rl.Current()
+		if status.FromLastGood {
+			log.Printf("config: %s refused (%v): running on the last good copy", status.Path, status.Err)
+		} else {
+			log.Printf("config: %s (%s), sets %s", status.Path, status.Digest, strings.Join(cf.settings().keys(), ", "))
+		}
 	}
 	srv := &http.Server{
 		Addr:              cfg.listen,
@@ -245,6 +286,9 @@ func main() {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	if cf.rl != nil {
+		go cf.rl.Run(ctx, configEvery, s.applyConfig, func(err error) { log.Printf("config: refused, the last good one stays: %v", err) })
+	}
 	go func() {
 		<-ctx.Done()
 		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -260,7 +304,20 @@ func main() {
 }
 
 func runCommand(args []string, out io.Writer) error {
-	cfg, err := loadConfig(false)
+	// the commands read registra.yaml as it is now (no last good copy: they fail on a bad file)
+	get := os.Getenv
+	if path := os.Getenv("UPDATES_CONFIG"); path != "" {
+		data, err := confkit.Read(path)
+		if err != nil {
+			return fmt.Errorf("UPDATES_CONFIG: %v", err)
+		}
+		f, err := parseConfigFile(data)
+		if err != nil {
+			return fmt.Errorf("UPDATES_CONFIG %s: %v", path, err)
+		}
+		get = f.over(os.Getenv)
+	}
+	cfg, err := loadConfigFrom(get, false)
 	if err != nil {
 		return err
 	}

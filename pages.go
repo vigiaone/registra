@@ -223,11 +223,11 @@ func (s *server) draftPage(w http.ResponseWriter, r *http.Request, status int, d
 	}
 	if !d.New {
 		d.Link = s.link(d.Round.ID)
-		d.Preview = toot(d.Round, d.Link, s.cfg.tags)
+		d.Preview = toot(d.Round, d.Link, s.posting().tags)
 		d.Hash = roundHash(d.Round, d.Preview)
 		d.Chars = utf8.RuneCountInString(d.Preview)
 	}
-	d.Max = s.cfg.maxChars
+	d.Max = s.posting().maxChars
 	d.TooLong = d.Chars > d.Max
 	d.Posting = s.masto.enabled()
 	p := s.newPage(w, r)
@@ -414,7 +414,7 @@ func (s *server) handlePublish(w http.ResponseWriter, r *http.Request) {
 		s.draftPage(w, r, http.StatusUnprocessableEntity, draftData{Round: rd, Errors: toErrViews(errs)})
 		return
 	}
-	text := toot(rd, s.link(rd.ID), s.cfg.tags)
+	text := toot(rd, s.link(rd.ID), s.posting().tags)
 	if r.PostFormValue("hash") != roundHash(rd, text) {
 		s.draftPage(w, r, http.StatusConflict, draftData{Round: rd, Message: "changed"})
 		return
@@ -436,7 +436,7 @@ func (s *server) handlePublish(w http.ResponseWriter, r *http.Request) {
 		s.draftPage(w, r, http.StatusConflict, draftData{Round: rd, Message: "posting_off"})
 		return
 	}
-	if utf8.RuneCountInString(text) > s.cfg.maxChars {
+	if utf8.RuneCountInString(text) > s.posting().maxChars {
 		s.draftPage(w, r, http.StatusUnprocessableEntity, draftData{Round: rd, Message: "too_long"})
 		return
 	}
@@ -455,7 +455,7 @@ func (s *server) handlePublish(w http.ResponseWriter, r *http.Request) {
 	// Locked now (no edit passes a "publishing" round): read it again, so what goes out is
 	// exactly what the person saw, even if someone saved between the check and the lock.
 	locked, err := s.st.get(ctx, rd.ID)
-	if err == nil && roundHash(locked, toot(locked, s.link(rd.ID), s.cfg.tags)) != r.PostFormValue("hash") {
+	if err == nil && roundHash(locked, toot(locked, s.link(rd.ID), s.posting().tags)) != r.PostFormValue("hash") {
 		err = errState
 	}
 	if err != nil {
@@ -482,7 +482,7 @@ func (s *server) handlePublish(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if !found {
-		st, err = s.masto.post(ctx, text, rd.ID)
+		st, err = s.masto.post(ctx, text, rd.ID, s.posting().visibility)
 	}
 	if err != nil {
 		log.Printf("round %s: post failed: %v", rd.ID, err)

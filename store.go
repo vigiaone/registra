@@ -5,9 +5,11 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
+	"gitlab.gutocarvalho.net/open/gcn/goweb/confkit"
 	"gitlab.gutocarvalho.net/open/gcn/goweb/dbkit"
 	"gitlab.gutocarvalho.net/open/gcn/goweb/pgkit"
 	"gitlab.gutocarvalho.net/open/gcn/goweb/sqlitekit"
@@ -156,13 +158,14 @@ var errState = errors.New("round changed state")
 // (tables created, columns added).
 func openStore(target string) (*store, error) {
 	if isDSN(target) {
-		db, err := pgkit.Open(target, pgkit.Options{}, pgSchema...)
+		// confkit's table (the last good registra.yaml, 0.7) comes after registra-1: migrations only append
+		db, err := pgkit.Open(target, pgkit.Options{}, append(slices.Clone(pgSchema), confkit.PostgresMigrations...)...)
 		if err != nil {
 			return nil, err
 		}
 		return &store{db: rdb{db}, pg: true}, nil
 	}
-	db, err := sqlitekit.Open(target, false, schema...)
+	db, err := sqlitekit.Open(target, false, append(slices.Clone(schema), confkit.Schema)...)
 	if err != nil {
 		return nil, err
 	}
@@ -553,21 +556,30 @@ func (s *store) appHistory(ctx context.Context, app string) ([]appVersion, error
 	defer rows.Close()
 	var out []appVersion
 	for rows.Next() {
-		var v appVersion
-		var created, published, retracted dbTime
-		var it Item
-		if err := rows.Scan(&v.Round.ID, &v.Round.Status, &v.Round.Note, &v.Round.NoteEN, &created, &v.Round.CreatedBy,
-			&published, &v.Round.PublishedBy, &v.Round.MastodonID, &v.Round.MastodonURL, &v.Round.LastError, &v.Round.Imported,
-			&retracted, &v.Round.RetractedBy, &v.Round.RetractedReason,
-			&it.App, &it.Name, &it.Component, &it.Family, &it.From, &it.To, &it.Level, &it.Security, &it.Note, &it.NoteEN,
-			&it.URL, &it.Upstream, &it.Raw); err != nil {
+		v, err := scanAppVersion(rows)
+		if err != nil {
 			return nil, err
 		}
-		v.Round.CreatedAt, v.Round.PublishedAt, v.Round.RetractedAt = created.t, published.t, retracted.t
-		v.Item = it
 		out = append(out, v)
 	}
 	return out, rows.Err()
+}
+
+// scanAppVersion reads a row of roundCols followed by an item's columns.
+func scanAppVersion(sc interface{ Scan(...any) error }) (appVersion, error) {
+	var v appVersion
+	var created, published, retracted dbTime
+	var it Item
+	if err := sc.Scan(&v.Round.ID, &v.Round.Status, &v.Round.Note, &v.Round.NoteEN, &created, &v.Round.CreatedBy,
+		&published, &v.Round.PublishedBy, &v.Round.MastodonID, &v.Round.MastodonURL, &v.Round.LastError, &v.Round.Imported,
+		&retracted, &v.Round.RetractedBy, &v.Round.RetractedReason,
+		&it.App, &it.Name, &it.Component, &it.Family, &it.From, &it.To, &it.Level, &it.Security, &it.Note, &it.NoteEN,
+		&it.URL, &it.Upstream, &it.Raw); err != nil {
+		return v, err
+	}
+	v.Round.CreatedAt, v.Round.PublishedAt, v.Round.RetractedAt = created.t, published.t, retracted.t
+	v.Item = it
+	return v, nil
 }
 
 // An appSummary is one line of the apps page: the latest published item of an app.

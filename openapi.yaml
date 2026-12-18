@@ -5,8 +5,10 @@ info:
   summary: The record of what was updated, and when, in the bolha and gcn services.
   description: |
     Reads are public, like the site and its feeds: published rounds only, never a draft.
-    Agents hand in a round as a draft with a token that holds `drafts:write`; a person
-    reviews and publishes it on the site.
+    Agents hand in a round as a draft with a token that holds `drafts:write`, and may see,
+    change and discard their own drafts; a person reviews and publishes them on the site
+    (decisions 0003 and 0008). `GET /api/v1/search` searches the published history and
+    `GET /api/v1/config` shows the settings in force (decision 0007).
 
     Shape shared by every app of the family (open/gcn/goweb, package api, decision 0009):
     JSON objects that carry `version`; lists under their own name with `total`, `limit` and
@@ -20,6 +22,7 @@ tags:
   - name: rounds
   - name: apps
   - name: drafts
+  - name: search
   - name: meta
 paths:
   /api/v1/rounds:
@@ -149,24 +152,10 @@ paths:
       description: |
         Validated like the web form, plus the post's length. The answer has the draft's
         address and the exact post it would make; a person publishes it. One token may have
-        at most 20 drafts waiting. `POST /api/drafts` (before 0.4.0) still works until 0.5.0.
+        at most 20 drafts waiting. `POST /api/drafts` (before 0.4.0) still works.
       security:
         - bearer: [drafts:write]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              required: [items]
-              properties:
-                note: {type: string, description: Optional paragraph shown on the site (not in the post).}
-                note_en: {type: string}
-                items:
-                  type: array
-                  minItems: 1
-                  items: {$ref: "#/components/schemas/Item"}
+      requestBody: {$ref: "#/components/requestBodies/DraftIn"}
       responses:
         "201":
           description: The draft.
@@ -182,28 +171,190 @@ paths:
                   preview: {type: string, description: The post exactly as it would go out.}
                   chars: {type: integer}
                   max: {type: integer}
-        "400":
-          description: The body is not the JSON object above (`bad_json`).
-          content:
-            application/json:
-              schema: {$ref: "#/components/schemas/Problem"}
+        "400": {$ref: "#/components/responses/BadJSON"}
         "401": {$ref: "#/components/responses/Unauthorized"}
-        "403":
-          description: The token does not hold drafts:write (`forbidden`).
-          content:
-            application/json:
-              schema: {$ref: "#/components/schemas/Problem"}
-        "422":
-          description: "Invalid fields (`invalid`, with `fields`), or the post would be too long (`too_long`, with `chars` and `max`)."
-          content:
-            application/json:
-              schema: {$ref: "#/components/schemas/Problem"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "422": {$ref: "#/components/responses/InvalidDraft"}
         "429":
           description: "20 drafts already waiting for this token (`too_many_drafts`), or repeated bad tokens from one address (`too_many_attempts`)."
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Problem"}
         "500": {$ref: "#/components/responses/Internal"}
+    get:
+      tags: [drafts]
+      operationId: listDrafts
+      summary: This token's drafts still waiting
+      description: Its rounds that are drafts, or whose post was interrupted (`publishing`). Never another token's or a person's.
+      security:
+        - bearer: [drafts:write]
+      responses:
+        "200":
+          description: "The drafts, newest first (not paged: at most 20 wait)."
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [version, max_open, drafts]
+                properties:
+                  version: {type: string}
+                  max_open: {type: integer}
+                  drafts:
+                    type: array
+                    items: {$ref: "#/components/schemas/Draft"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/v1/drafts/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string}
+    get:
+      tags: [drafts]
+      operationId: getDraft
+      summary: One of this token's rounds, whatever became of it
+      description: "`status` says whether it is still a draft, was published (then `public_url`), discarded or retracted. A round this token did not create is 404."
+      security:
+        - bearer: [drafts:write]
+      responses:
+        "200":
+          description: The round.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Draft"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/Internal"}
+    put:
+      tags: [drafts]
+      operationId: updateDraft
+      summary: Replace the note and the items of this token's draft
+      description: Checked like a new draft. Only a draft changes (`not_a_draft` once a person started publishing it).
+      security:
+        - bearer: [drafts:write]
+      requestBody: {$ref: "#/components/requestBodies/DraftIn"}
+      responses:
+        "200":
+          description: The draft as it is now.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Draft"}
+        "400": {$ref: "#/components/responses/BadJSON"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/NotADraft"}
+        "422": {$ref: "#/components/responses/InvalidDraft"}
+        "500": {$ref: "#/components/responses/Internal"}
+    delete:
+      tags: [drafts]
+      operationId: discardDraft
+      summary: Discard this token's draft
+      description: Like "discard" on the site; it frees a place under the 20-draft cap. Only a draft.
+      security:
+        - bearer: [drafts:write]
+      responses:
+        "204": {description: Discarded.}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/NotADraft"}
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/v1/search:
+    get:
+      tags: [search]
+      operationId: search
+      summary: Search the published items, newest first
+      description: The same search as the site's /search page. Every word of `q` must appear in the item or its round (app, name, part, versions, notes, round id); case does not matter.
+      security: []
+      parameters:
+        - {name: q, in: query, description: Up to 100 characters and 6 words., schema: {type: string, maxLength: 100}}
+        - {name: app, in: query, description: The app slug, exact., schema: {type: string, pattern: "^[a-z0-9][a-z0-9.-]{0,47}$"}}
+        - {name: family, in: query, description: Items of this family or of both., schema: {type: string, enum: [bolha, gcn]}}
+        - {name: security, in: query, description: Only security fixes., schema: {type: boolean}}
+        - {name: from, in: query, description: Published on or after this day (America/Sao_Paulo)., schema: {type: string, format: date}}
+        - {name: to, in: query, description: Published on or before this day (America/Sao_Paulo)., schema: {type: string, format: date}}
+        - $ref: "#/components/parameters/limit"
+        - $ref: "#/components/parameters/offset"
+      responses:
+        "200":
+          description: A page of matching items.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/List"
+                  - type: object
+                    required: [version, results]
+                    properties:
+                      version: {type: string}
+                      results:
+                        type: array
+                        items:
+                          allOf:
+                            - $ref: "#/components/schemas/Item"
+                            - type: object
+                              properties:
+                                round: {type: string}
+                                url: {type: string, description: The round's page on the site.}
+                                published_at: {$ref: "#/components/schemas/Time"}
+        "400": {$ref: "#/components/responses/BadParameter"}
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/v1/config:
+    get:
+      tags: [meta]
+      operationId: config
+      summary: The settings in force and the state of registra.yaml
+      description: |
+        Public: no secret is a setting. `file` is null when the app runs on its environment alone.
+        A refused file keeps the last good one in force; why it was refused is in the app's log only.
+      security: []
+      responses:
+        "200":
+          description: The settings.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [version, file, settings]
+                properties:
+                  version: {type: string}
+                  file:
+                    oneOf:
+                      - {type: "null"}
+                      - type: object
+                        properties:
+                          path: {type: string}
+                          digest: {type: string}
+                          loaded_at: {$ref: "#/components/schemas/Time"}
+                          from_last_good: {type: boolean, description: The file was refused at start; the app runs on the last file it accepted.}
+                          refused: {type: boolean, description: The current file was refused; the last good one stays.}
+                          refused_at: {$ref: "#/components/schemas/Time"}
+                          sets: {type: array, items: {type: string}, description: The keys the file sets (they win over the environment).}
+                          restart_pending: {type: array, items: {type: string}, description: Keys changed since start that take effect on restart.}
+                  settings:
+                    type: object
+                    properties:
+                      base_url: {type: string}
+                      lang: {type: string, enum: [pt, en]}
+                      family: {type: string, enum: [bolha, gcn]}
+                      feed_id_base: {type: string}
+                      sign_in:
+                        type: object
+                        properties:
+                          instance: {type: string}
+                          roles: {type: array, items: {type: string}}
+                      posting:
+                        type: object
+                        properties:
+                          enabled: {type: boolean}
+                          instance: {type: string}
+                          visibility: {type: string, enum: [public, unlisted, private, direct]}
+                          tags: {type: array, items: {type: string}}
+                          max_chars: {type: integer}
   /api/v1/health:
     get:
       tags: [meta]
@@ -241,7 +392,7 @@ components:
       scheme: bearer
       description: |
         `updates_<id>_<secret>`, made with `registra token add <name> [--days N]` in the
-        container. It creates drafts and nothing else.
+        container. It creates drafts and sees, changes and discards its own; nothing else.
   parameters:
     limit:
       name: limit
@@ -251,7 +402,43 @@ components:
       name: offset
       in: query
       schema: {type: integer, minimum: 0, maximum: 1000000, default: 0}
+  requestBodies:
+    DraftIn:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [items]
+            properties:
+              note: {type: string, description: Optional paragraph shown on the site (not in the post).}
+              note_en: {type: string}
+              items:
+                type: array
+                minItems: 1
+                items: {$ref: "#/components/schemas/Item"}
   responses:
+    BadJSON:
+      description: The body is not one JSON object with note, note_en and items (`bad_json`).
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Problem"}
+    Forbidden:
+      description: The token does not hold drafts:write (`forbidden`).
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Problem"}
+    InvalidDraft:
+      description: "Invalid fields (`invalid`, with `fields`), or the post would be too long (`too_long`, with `chars` and `max`)."
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Problem"}
+    NotADraft:
+      description: "The round is no longer a draft (`not_a_draft`, with its `status`)."
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Problem"}
     BadParameter:
       description: A parameter out of range (`bad_parameter`).
       content:
@@ -315,6 +502,26 @@ components:
               status: {type: string, enum: [ok, degraded, down]}
               detail: {type: string}
               at: {$ref: "#/components/schemas/Time"}
+    Draft:
+      type: object
+      required: [id, status, url, items, preview, chars, max]
+      properties:
+        version: {type: string}
+        id: {type: string}
+        status: {type: string, enum: [draft, publishing, published, discarded, retracted]}
+        url: {type: string, description: Where a person reviews and publishes it (behind sign-in).}
+        created_at: {$ref: "#/components/schemas/Time"}
+        note: {type: string}
+        note_en: {type: string}
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/Item"}
+        public_url: {type: string, description: Once published, the round's page.}
+        mastodon_url: {type: string, description: Once published, the post.}
+        last_error: {type: string, description: Why the last publishing attempt failed, if it did.}
+        preview: {type: string, description: The post exactly as it would go out now.}
+        chars: {type: integer}
+        max: {type: integer}
     Round:
       type: object
       required: [id, url, published_at, items]

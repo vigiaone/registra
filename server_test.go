@@ -292,7 +292,7 @@ func (f *fixture) draftForm(id string, c *http.Cookie) (hash, csrf string, csrfC
 
 func TestSecurityHeadersEverywhere(t *testing.T) {
 	f := newFixture(t, false)
-	for _, path := range []string{"/", "/apps", "/feed.xml", "/feed.json", "/release-notes", "/release-notes.json", "/healthz", "/assets/style.css", "/nope", "/drafts"} {
+	for _, path := range []string{"/", "/apps", "/search?q=memos", "/search?family=x", "/api/v1/config", "/api/v1/search?q=a", "/feed.xml", "/feed.json", "/release-notes", "/release-notes.json", "/healthz", "/assets/style.css", "/nope", "/drafts"} {
 		h := f.get(path).Header()
 		if h.Get("X-Content-Type-Options") != "nosniff" {
 			t.Errorf("%s: no nosniff", path)
@@ -327,7 +327,7 @@ func TestPagesHaveNothingInline(t *testing.T) {
 	d := f.draft(today[1])
 	c := f.login("Magos")
 	f.s.st.publishSiteOnly(context.Background(), f.draft(today[2]).ID, "x", f.s.now())
-	for _, path := range []string{"/", "/apps", "/apps/memos", "/release-notes", "/nope", "/drafts", "/drafts/new", "/drafts/" + d.ID} {
+	for _, path := range []string{"/", "/apps", "/apps/memos", "/search", "/search?q=memos", "/release-notes", "/nope", "/drafts", "/drafts/new", "/drafts/" + d.ID} {
 		body := f.get(path, c).Body.String()
 		for _, bad := range []string{"<script>", "<style", " style=", " onclick=", " onload="} {
 			if strings.Contains(body, bad) {

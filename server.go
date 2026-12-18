@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"runtime/debug"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"gitlab.gutocarvalho.net/open/bolha/registra/internal/relnotes"
@@ -23,6 +24,9 @@ type server struct {
 	tokens *auth.Tokens // draft tokens only (decision 0003)
 	masto  *mastodon
 	now    func() time.Time
+
+	file *configFile                  // registra.yaml, when UPDATES_CONFIG is set
+	live atomic.Pointer[postSettings] // what registra.yaml may change while running
 
 	roundLocks sync.Map   // round id → *sync.Mutex (lockRound)
 	draftMu    sync.Mutex // the API's count-then-create of drafts
@@ -54,6 +58,7 @@ func (s *server) routes() http.Handler {
 	mux.HandleFunc("GET /r/{id}", s.handleRound)
 	mux.HandleFunc("GET /apps", s.handleApps)
 	mux.HandleFunc("GET /apps/{app}", s.handleApp)
+	mux.HandleFunc("GET /search", s.handleSearch)
 	mux.HandleFunc("GET /feed.xml", s.handleAtom)
 	mux.HandleFunc("GET /feed.json", s.handleJSONFeed)
 	mux.HandleFunc("GET /release-notes", s.handleNotes)
@@ -200,3 +205,16 @@ func (s *server) render(w http.ResponseWriter, status int, name string, data pag
 	w.WriteHeader(status)
 	w.Write(buf.Bytes()) // #nosec G104 -- the client went away; nothing to do
 }
+
+// postSettings are the settings registra.yaml may change while the app runs (decision 0007).
+type postSettings struct {
+	tags, visibility string
+	maxChars         int
+}
+
+func (s *server) setPosting(c config) {
+	s.live.Store(&postSettings{tags: c.tags, visibility: c.visibility, maxChars: c.maxChars})
+}
+
+// posting is the posting settings in force.
+func (s *server) posting() postSettings { return *s.live.Load() }

@@ -142,3 +142,10 @@ form.inline{display:inline;margin:0}
   .draft-grid{grid-template-columns:1fr}
   .hist-row{grid-template-columns:1fr;padding-top:10px}
 }
+
+/* The search page: the form on a card, the button on the bottom row. */
+.search-form{padding:18px;margin-top:22px}
+.search-go{align-self:end}
+.search-go button{width:100%}
+.search-msg{margin:18px 0 10px;color:var(--text-dim)}
+.search-msg strong{color:var(--text)}

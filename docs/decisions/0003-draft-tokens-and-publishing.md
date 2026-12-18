@@ -1,6 +1,6 @@
 # 0003. Draft tokens, and publishing only by a person
 
-- Status: Accepted
+- Status: Accepted (extended by 0008)
 - Date: 2026-11-22
 
 ## Context

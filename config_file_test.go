@@ -1,0 +1,169 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+const goodYAML = `
+base_url: https://registra.bolha.io
+lang: en
+family: gcn
+feed_id_base: https://updates.bolha.io
+sign_in:
+  instance: https://bolha.us
+  roles: [Fundador=admin, Magos=editor, Sábios, Protetores]
+posting:
+  instance: https://bolha.us
+  visibility: unlisted
+  tags: ["#bolhaverso", "#fediverso"]
+  max_chars: 500
+`
+
+func TestConfigFileParse(t *testing.T) {
+	f, err := parseConfigFile([]byte(goodYAML))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"UPDATES_LANG": "en", "UPDATES_FAMILY": "gcn", "UPDATES_ROLES": "Fundador=admin,Magos=editor,Sábios,Protetores",
+		"UPDATES_POST_TAGS": "#bolhaverso #fediverso", "UPDATES_MAX_CHARS": "500", "UPDATES_POST_VISIBILITY": "unlisted",
+		"UPDATES_BASE_URL": "https://registra.bolha.io", "UPDATES_INSTANCE": "https://bolha.us"}
+	for k, v := range want {
+		if f[k] != v {
+			t.Errorf("%s = %q, want %q", k, f[k], v)
+		}
+	}
+	if len(f.keys()) != 10 {
+		t.Errorf("keys: %v", f.keys())
+	}
+	// the file wins over the environment, the environment fills the rest
+	env := map[string]string{"UPDATES_LANG": "pt", "UPDATES_LISTEN": ":9000", "UPDATES_MASTODON_TOKEN": "tok"}
+	c, err := loadConfigFrom(f.over(func(k string) string { return env[k] }), false)
+	if err != nil || c.lang != "en" || c.listen != ":9000" || c.token != "tok" || c.maxChars != 500 || c.tags != "#bolhaverso #fediverso" {
+		t.Errorf("over: %+v %v", c, err)
+	}
+	// empty file: nothing set
+	if f, err := parseConfigFile([]byte("{}")); err != nil || len(f) != 0 {
+		t.Errorf("{}: %v %v", f, err)
+	}
+
+	for doc, want := range map[string]string{
+		"secret: abc":                      "secret",             // secrets are not settings: unknown key
+		"posting:\n  token: abc":           "token",              //
+		"lang: fr":                         "lang must be",       // the variables' checks, in the file's words
+		"family: blue":                     "family must be",     //
+		"posting:\n  visibility: everyone": "posting.visibility", //
+		"posting:\n  max_chars: 10":        "posting.max_chars",  //
+		"posting:\n  tags: [bolhaverso]":   "posting.tags",       //
+		"posting:\n  tags: ['#a #b']":      "posting.tags",       //
+		"sign_in:\n  roles: ['A,B']":       "sign_in.roles",      //
+		"sign_in:\n  roles: [A=boss]":      "sign_in.roles",      //
+		"sign_in:\n  instance: http://x":   "sign_in.instance",   //
+		"base_url: ftp://x":                "base_url",           //
+		"lang: '  '":                       "lang: empty",        //
+		"lang: pt\n---\nlang: en":          "more than one",      //
+	} {
+		_, err := parseConfigFile([]byte(doc))
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: %v, want %q", doc, err, want)
+		}
+		if err != nil && strings.Contains(err.Error(), "abc") {
+			t.Errorf("%q: the error shows the value: %v", doc, err)
+		}
+	}
+}
+
+// TestConfigFileReload: the posting settings change at once, the rest waits for a restart, a
+// bad file keeps the last good one, and a restart with a bad file starts on that one.
+func TestConfigFileReload(t *testing.T) {
+	f := newFixture(t, true)
+	path := filepath.Join(t.TempDir(), "registra.yaml")
+	write := func(s string) {
+		t.Helper()
+		if err := os.WriteFile(path+".tmp", []byte(s), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(path+".tmp", path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("posting:\n  tags: ['#bolhaverso']\n  max_chars: 2400\n")
+	t.Setenv("UPDATES_CONFIG", path)
+	configSettle = -1
+	t.Cleanup(func() { configSettle = 0 })
+	cf, err := openConfigFile(f.s.st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.s.file = cf
+	cfg := func() map[string]any {
+		t.Helper()
+		w := f.get("/api/v1/config")
+		if w.Code != 200 {
+			t.Fatalf("config: %d", w.Code)
+		}
+		return decode(t, w.Body.Bytes())
+	}
+	got := cfg()
+	file := got["file"].(map[string]any)
+	if file["refused"] != false || len(file["sets"].([]any)) != 2 || len(file["restart_pending"].([]any)) != 0 {
+		t.Errorf("config at start: %v", got)
+	}
+
+	write("lang: en\nposting:\n  visibility: unlisted\n  tags: ['#bolha', '#teste']\n  max_chars: 600\n")
+	if changed, err := cf.rl.Check(); !changed || err != nil {
+		t.Fatalf("check: %v %v", changed, err)
+	}
+	nf, _ := cf.rl.Current()
+	f.s.applyConfig(nf)
+	if p := f.s.posting(); p.visibility != "unlisted" || p.tags != "#bolha #teste" || p.maxChars != 600 {
+		t.Errorf("live settings: %+v", p)
+	}
+	got = cfg()
+	posting := got["settings"].(map[string]any)["posting"].(map[string]any)
+	if posting["max_chars"] != float64(600) || posting["visibility"] != "unlisted" {
+		t.Errorf("config posting: %v", posting)
+	}
+	if p := got["file"].(map[string]any)["restart_pending"].([]any); len(p) != 1 || p[0] != "lang" {
+		t.Errorf("restart pending: %v", p)
+	}
+	if got["settings"].(map[string]any)["lang"] != "pt" {
+		t.Error("lang changed without a restart")
+	}
+	// the new tags are in the next draft's preview
+	w := f.do("POST", "/api/v1/drafts", strings.NewReader(`{"items":[{"app":"memos","name":"Memos","family":"gcn","from":"1","to":"2"}]}`),
+		map[string]string{"Content-Type": "application/json", "Authorization": "Bearer " + f.token()})
+	if p, _ := decode(t, w.Body.Bytes())["preview"].(string); !strings.HasSuffix(p, "#bolha #teste") {
+		t.Errorf("preview after reload: %q", p)
+	}
+
+	// a bad file: refused, the last good one stays
+	write("lang: fr\n")
+	if changed, err := cf.rl.Check(); changed || err == nil {
+		t.Fatalf("bad file: %v %v", changed, err)
+	}
+	if p := f.s.posting(); p.maxChars != 600 {
+		t.Error("a refused file changed the settings")
+	}
+	if file := cfg()["file"].(map[string]any); file["refused"] != true || file["refused_at"] == nil {
+		t.Errorf("refused not shown: %v", file)
+	}
+	if b := f.get("/api/v1/config").Body.String(); strings.Contains(b, "must be") || strings.Contains(b, `"fr"`) {
+		t.Error("/config shows the refusal's detail")
+	}
+	// a restart with the bad file starts on the last good copy
+	cf2, err := openConfigFile(f.s.st)
+	if err != nil {
+		t.Fatalf("restart with a bad file: %v", err)
+	}
+	if s, st := cf2.rl.Current(); !st.FromLastGood || s["UPDATES_MAX_CHARS"] != "600" {
+		t.Errorf("last good: %v %+v", s, st)
+	}
+	// without a file, /config says so
+	f.s.file = &configFile{}
+	if got := cfg(); got["file"] != nil {
+		t.Errorf("no file: %v", got["file"])
+	}
+}

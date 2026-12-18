@@ -2,7 +2,6 @@ package main
 
 import (
 	_ "embed"
-	"encoding/json"
 	"errors"
 	"log"
 	"net/http"
@@ -19,8 +18,10 @@ import (
 //     never who published.
 //   - POST /api/v1/drafts is how an agent hands in a round at the end of an upgrade
 //     (decision 0003). It takes only a Bearer token with the drafts:write scope (a browser
-//     session never reaches it, so it needs no CSRF). The tokens live in their own file and
-//     do one thing: create a draft. Editing, publishing and discarding stay behind sign-in.
+//     session never reaches it, so it needs no CSRF). The tokens live in their own file.
+//   - GET/PUT/DELETE /api/v1/drafts[/{id}]: the same token sees, changes and discards its own
+//     drafts, and nothing else (decision 0008, api_drafts.go). Publishing stays behind sign-in.
+//   - GET /api/v1/config: the settings in force and registra.yaml's state (decision 0007).
 
 //go:embed openapi.yaml
 var openapiDoc []byte
@@ -46,7 +47,13 @@ func (s *server) apiRoutes(mux *http.ServeMux) *api.Router {
 	r.Handle("GET /apps", http.HandlerFunc(s.apiApps))
 	r.Handle("GET /apps/{app}", http.HandlerFunc(s.apiApp))
 	r.Handle("GET /health", http.HandlerFunc(s.apiHealth))
+	r.Handle("GET /config", http.HandlerFunc(s.apiConfig))
+	r.Handle("GET /search", http.HandlerFunc(s.apiSearch))
 	r.Handle("POST /drafts", s.draftDoor())
+	r.Handle("GET /drafts", s.draftScope(s.apiDrafts))
+	r.Handle("GET /drafts/{id}", s.draftScope(s.apiDraft))
+	r.Handle("PUT /drafts/{id}", s.draftScope(s.apiPutDraft))
+	r.Handle("DELETE /drafts/{id}", s.draftScope(s.apiDeleteDraft))
 	if err := r.ServeSpec(openapiDoc); err != nil {
 		panic(err) // the embedded document is checked by the tests
 	}
@@ -55,8 +62,11 @@ func (s *server) apiRoutes(mux *http.ServeMux) *api.Router {
 	return r
 }
 
-func (s *server) draftDoor() http.Handler {
-	return s.auth.RequireScope(s.tokens, scopeDrafts, http.HandlerFunc(s.handleAPIDraft))
+func (s *server) draftDoor() http.Handler { return s.draftScope(s.handleAPIDraft) }
+
+// draftScope: a Bearer token with drafts:write, never a session (decisions 0003 and 0008).
+func (s *server) draftScope(h http.HandlerFunc) http.Handler {
+	return s.auth.RequireScope(s.tokens, scopeDrafts, h)
 }
 
 // ---------------------------------------------------------------- reads
@@ -222,17 +232,8 @@ func (s *server) handleAPIDraft(w http.ResponseWriter, r *http.Request) {
 		api.Error(w, http.StatusUnauthorized, api.CodeUnauthorized, "")
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
-	dec := json.NewDecoder(r.Body)
-	dec.DisallowUnknownFields()
-	var in draftIn
-	if err := dec.Decode(&in); err != nil {
-		api.Error(w, http.StatusBadRequest, api.CodeBadJSON, "a JSON object with note, note_en and items")
-		return
-	}
-	rd := Round{Note: in.Note, NoteEN: in.NoteEN, Items: in.Items}
-	if errs := validate(&rd); len(errs) > 0 {
-		api.Fail(w, http.StatusUnprocessableEntity, api.Problem{Error: api.CodeInvalid, Message: "the round has invalid fields", Fields: fieldErrors(errs)})
+	rd, ok := s.readDraft(w, r, "")
+	if !ok {
 		return
 	}
 	rd.Status, rd.CreatedAt, rd.CreatedBy = statusDraft, s.now(), "token:"+tok.Name
@@ -250,25 +251,15 @@ func (s *server) handleAPIDraft(w http.ResponseWriter, r *http.Request) {
 		}{api.Problem{Error: "too_many_drafts", Message: "discard some drafts first"}, maxOpenDrafts})
 		return
 	}
-	// The id is not known yet, so measure with a link of the same length.
-	preview := toot(rd, s.link(rd.CreatedAt.In(saoPaulo).Format("2006-01-02")+"-00"), s.cfg.tags)
-	if n := utf8.RuneCountInString(preview); n > s.cfg.maxChars {
-		api.Fail(w, http.StatusUnprocessableEntity, struct {
-			api.Problem
-			Chars int `json:"chars"`
-			Max   int `json:"max"`
-		}{api.Problem{Error: "too_long", Message: "the post would be too long: split the round"}, n, s.cfg.maxChars})
-		return
-	}
 	if err := s.st.create(r.Context(), &rd); err != nil {
 		s.apiFail(w, "draft", err)
 		return
 	}
 	log.Printf("draft %s created by %s", rd.ID, rd.CreatedBy)
-	preview = toot(rd, s.link(rd.ID), s.cfg.tags)
+	preview := toot(rd, s.link(rd.ID), s.posting().tags)
 	api.JSON(w, http.StatusCreated, map[string]any{
 		"version": version, "id": rd.ID, "status": rd.Status, "url": s.cfg.baseURL + "/drafts/" + rd.ID,
-		"preview": preview, "chars": utf8.RuneCountInString(preview), "max": s.cfg.maxChars,
+		"preview": preview, "chars": utf8.RuneCountInString(preview), "max": s.posting().maxChars,
 	})
 }
 

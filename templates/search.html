@@ -1,0 +1,44 @@
+{{template "head" .}}
+{{with .Data}}
+<section class="hero">
+  <p class="kicker">{{$.T.kicker}}</p>
+  <h1>{{$.T.search_a}} <em>{{$.T.search_b}}</em></h1>
+  <p class="lede">{{$.T.search_lede}}</p>
+</section>
+
+<form class="card search-form" method="get" action="/search" role="search">
+  <div class="cols">
+    <div class="f s4"><label for="q">{{$.T.search_q}}</label>
+      <input id="q" name="q" type="search" value="{{.Query.Q}}" maxlength="100" placeholder="{{$.T.search_q_hint}}" autocomplete="off" spellcheck="false"></div>
+    <div class="f s2"><label for="app">{{$.T.search_app}}</label>
+      <input id="app" name="app" class="mono-in" value="{{.Query.App}}" maxlength="60" placeholder="{{$.T.search_app_hint}}" autocomplete="off" spellcheck="false"></div>
+    <div class="f s2"><label for="family">{{$.T.search_family}}</label>
+      <select id="family" name="family">
+        <option value="">{{$.T.search_any}}</option>
+        <option value="bolha"{{if eq .Query.Family "bolha"}} selected{{end}}>{{$.T.fam_bolha}}</option>
+        <option value="gcn"{{if eq .Query.Family "gcn"}} selected{{end}}>{{$.T.fam_gcn}}</option>
+      </select></div>
+    <div class="f s2"><label for="from">{{$.T.search_from}}</label><input id="from" name="from" type="date" value="{{.From}}"></div>
+    <div class="f s2"><label for="to">{{$.T.search_to}}</label><input id="to" name="to" type="date" value="{{.To}}"></div>
+    <div class="f s4"><label class="chk"><input type="checkbox" name="security" value="1"{{if .Query.Security}} checked{{end}}> {{$.T.search_sec}}</label></div>
+    <div class="f s2 search-go"><button type="submit">{{$.T.search_go}}</button></div>
+  </div>
+</form>
+
+{{if .Bad}}<p class="search-msg" role="alert">{{$.T.search_bad}}</p>{{end}}
+{{if .Asked}}
+<p class="search-msg" role="status">{{if .Total}}<strong>{{.Total}}</strong> {{$.T.search_found}}{{else}}{{$.T.search_none}}{{end}}</p>
+{{if .Results}}<div class="card">
+  {{range .Results}}<div class="hist-row">
+    <a class="mono" href="/r/{{.Round.ID}}">{{date .Round.PublishedAt $.Lang}}</a>
+    {{template "item" (dict "It" .Item "T" $.T "Lang" $.Lang "Link" true)}}
+  </div>{{end}}
+</div>{{end}}
+{{if or .Prev .Next}}<nav class="pager">
+  {{if .Prev}}<a class="btn secondary" href="/search?{{.QS}}&amp;page={{.Prev}}">← {{$.T.newer}}</a>{{else}}<span></span>{{end}}
+  {{if .Next}}<a class="btn secondary" href="/search?{{.QS}}&amp;page={{.Next}}">{{$.T.older}} →</a>{{end}}
+</nav>{{end}}
+{{end}}
+{{template "legend" $}}
+{{end}}
+{{template "foot" .}}

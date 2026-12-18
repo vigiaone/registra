@@ -3,6 +3,20 @@
 All notable changes to updates. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/updates:<version>-<build>`.
 
+## 0.7.0 — 2026-12-17
+
+### Added
+- **Search** (`/search`, and `GET /api/v1/search`): find a version by app, version number or a
+  word from the notes, narrowed by family, security fixes only and a period. Every word must
+  appear; drafts never show.
+- **registra.yaml**: the global settings (language, look, who signs in, how posts go out) in one
+  file, named by `UPDATES_CONFIG`, read again every 30 seconds. The posting settings change at
+  once; a file that does not load is refused and the last good one stays. Secrets stay in the
+  environment. Without the file, everything works as before.
+- `GET /api/v1/config`: the settings in force and the state of the file.
+- A draft token can list, read, change (`PUT`) and discard (`DELETE`) its own drafts, and see what
+  became of a round it sent (published, with its links). Publishing still takes a person.
+
 ## 0.6.0 — 2026-12-17
 
 ### Added

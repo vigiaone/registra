@@ -1,0 +1,25 @@
+# registra.yaml: the app's global settings (decision 0007). Point UPDATES_CONFIG at it.
+# Every key is optional and stands for one UPDATES_* variable, which it overrides. Secrets are
+# never here: UPDATES_SECRET, UPDATES_CLIENT_ID, UPDATES_CLIENT_SECRET and
+# UPDATES_MASTODON_TOKEN stay in the environment, and so do UPDATES_LISTEN, UPDATES_DATA_DIR
+# and UPDATES_DB. The posting settings change within 30 s; the others on restart.
+# Replace the file atomically (write a copy, then mv) and mount its directory, not the file.
+
+base_url: https://registra.bolha.io      # UPDATES_BASE_URL: the public URL
+lang: pt                                 # UPDATES_LANG: pt or en
+family: bolha                            # UPDATES_FAMILY: bolha (yellow) or gcn (red)
+feed_id_base: https://updates.bolha.io   # UPDATES_FEED_ID_BASE: only after a domain change
+
+sign_in:
+  instance: https://bolha.us             # UPDATES_INSTANCE: where people sign in
+  roles:                                 # UPDATES_ROLES: who signs in, and their level
+    - Fundador=admin
+    - Magos=editor
+    - Sábios
+    - Protetores
+
+posting:
+  instance: https://bolha.us             # UPDATES_MASTODON_INSTANCE: the official account's home
+  visibility: public                     # UPDATES_POST_VISIBILITY: public, unlisted, private, direct
+  tags: ["#bolhaverso"]                  # UPDATES_POST_TAGS: they close every post
+  max_chars: 2400                        # UPDATES_MAX_CHARS: the instance's post limit

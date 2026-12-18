@@ -15,10 +15,9 @@ import (
 // mastodon talks to the instance that hosts the official account: it posts a published
 // round (with the account's token) and reads public timelines for the import (no token).
 type mastodon struct {
-	instance   string // https://bolha.us
-	token      string // the account's token; empty turns posting off
-	visibility string // public by default
-	client     *http.Client
+	instance string // https://bolha.us
+	token    string // the account's token; empty turns posting off
+	client   *http.Client
 }
 
 // enabled: posting is on only with a token (phase 1 runs without one).
@@ -39,14 +38,14 @@ func (e errRefused) Error() string { return fmt.Sprintf("mastodon refused the po
 
 // post publishes text. key is the round's id: Mastodon keeps an idempotency key for an hour,
 // so retrying an interrupted post returns the first one instead of posting twice.
-func (m *mastodon) post(ctx context.Context, text, key string) (status, error) {
+func (m *mastodon) post(ctx context.Context, text, key, visibility string) (status, error) {
 	var st status
 	if !m.enabled() {
 		return st, errors.New("posting is off (no token)")
 	}
 	form := url.Values{
 		"status":       {text},
-		"visibility":   {m.visibility},
+		"visibility":   {visibility},
 		"content_type": {"text/markdown"},
 		"language":     {"pt"},
 	}
