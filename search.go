@@ -177,7 +177,12 @@ func (s *server) handleSearch(w http.ResponseWriter, r *http.Request) {
 		if n, _ := strconv.Atoi(v.Get("page")); n > 1 && n <= 1000 {
 			d.Page = n
 		}
-		rs, total, err := s.st.search(r.Context(), q, searchPerPage, (d.Page-1)*searchPerPage)
+		rs, total, err := s.runSearch(r.Context(), q, searchPerPage, (d.Page-1)*searchPerPage)
+		if searchUnavailable(err) {
+			w.Header().Set("Retry-After", "5")
+			s.renderError(w, r, http.StatusServiceUnavailable)
+			return
+		}
 		if err != nil {
 			s.fail(w, r, err)
 			return
@@ -222,6 +227,32 @@ type apiSearchHit struct {
 	Item
 }
 
+// A search scans every item's text (LIKE '%word%'), and anyone may ask: at most searchSlots run at
+// once, each within searchBudget; past that the answer is 503 with Retry-After, never a queue.
+const (
+	searchSlots  = 2
+	searchBudget = 3 * time.Second
+)
+
+var errSearchBusy = errors.New("search: too many searches running")
+
+// runSearch runs one search within the slots and the budget.
+func (s *server) runSearch(ctx context.Context, q searchQuery, limit, offset int) ([]appVersion, int, error) {
+	select {
+	case s.searches <- struct{}{}:
+		defer func() { <-s.searches }()
+	default:
+		return nil, 0, errSearchBusy
+	}
+	ctx, cancel := context.WithTimeout(ctx, searchBudget)
+	defer cancel()
+	return s.st.search(ctx, q, limit, offset)
+}
+
+func searchUnavailable(err error) bool {
+	return errors.Is(err, errSearchBusy) || errors.Is(err, context.DeadlineExceeded)
+}
+
 // GET /api/v1/search?q=&app=&family=&security=&from=&to=&limit=&offset=
 func (s *server) apiSearch(w http.ResponseWriter, r *http.Request) {
 	q, err := parseSearch(r.URL.Query().Get)
@@ -230,7 +261,12 @@ func (s *server) apiSearch(w http.ResponseWriter, r *http.Request) {
 		api.Error(w, http.StatusBadRequest, api.CodeBadParameter, errSearch.Error()+"; limit 1-200; offset 0-1000000")
 		return
 	}
-	rs, total, err := s.st.search(r.Context(), q, page.Limit, page.Offset)
+	rs, total, err := s.runSearch(r.Context(), q, page.Limit, page.Offset)
+	if searchUnavailable(err) {
+		w.Header().Set("Retry-After", "5")
+		api.Error(w, http.StatusServiceUnavailable, "busy", "too many searches at once; try again in a few seconds")
+		return
+	}
 	if err != nil {
 		s.apiFail(w, "search", err)
 		return

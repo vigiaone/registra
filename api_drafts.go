@@ -148,9 +148,8 @@ func (s *server) readDraft(w http.ResponseWriter, r *http.Request, id string) (R
 	return rd, true
 }
 
-// reRoundID is the shape of a round id (YYYY-MM-DD-NN): only such an id takes a round lock,
-// so made-up ids never grow the lock map.
-var reRoundID = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}-\d{2,3}$`)
+// reRoundID is the shape of a round id (YYYY-MM-DD-NN, up to maxRoundsPerDay a day).
+var reRoundID = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}-\d{2,4}$`)
 
 // notDraft answers a change to a round that is no longer a draft.
 func notDraft(w http.ResponseWriter, status string) {

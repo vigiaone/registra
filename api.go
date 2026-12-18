@@ -252,6 +252,10 @@ func (s *server) handleAPIDraft(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.st.create(r.Context(), &rd); err != nil {
+		if errors.Is(err, errTooManyRounds) {
+			api.Error(w, http.StatusTooManyRequests, "too_many_rounds", "the day's round ids are used up; try tomorrow")
+			return
+		}
 		s.apiFail(w, "draft", err)
 		return
 	}

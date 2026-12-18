@@ -176,7 +176,7 @@ paths:
         "403": {$ref: "#/components/responses/Forbidden"}
         "422": {$ref: "#/components/responses/InvalidDraft"}
         "429":
-          description: "20 drafts already waiting for this token (`too_many_drafts`), or repeated bad tokens from one address (`too_many_attempts`)."
+          description: "20 drafts already waiting for this token (`too_many_drafts`), 9999 round ids used today (`too_many_rounds`), or repeated bad tokens from one address (`too_many_attempts`)."
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Problem"}
@@ -280,6 +280,11 @@ paths:
         - $ref: "#/components/parameters/limit"
         - $ref: "#/components/parameters/offset"
       responses:
+        "503":
+          description: "Too many searches at once, or this one took over 3 seconds (`busy`); see Retry-After."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Problem"}
         "200":
           description: A page of matching items.
           content:

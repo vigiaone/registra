@@ -235,6 +235,9 @@ func (s *store) create(ctx context.Context, r *Round) error {
 		return err
 	}
 	for {
+		if n+1 > maxRoundsPerDay {
+			return errTooManyRounds
+		}
 		r.ID = fmt.Sprintf("%s-%02d", day, n+1)
 		var x int
 		err := tx.QueryRowContext(ctx, `SELECT 1 FROM rounds WHERE id = ?`, r.ID).Scan(&x)
@@ -673,3 +676,8 @@ func (s *store) openDrafts(ctx context.Context, by string) (int, error) {
 	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM rounds WHERE created_by = ? AND status IN ('draft','publishing')`, by).Scan(&n)
 	return n, err
 }
+
+// maxRoundsPerDay caps the ids of one day (discarded drafts count): the id keeps its shape.
+const maxRoundsPerDay = 9999
+
+var errTooManyRounds = errors.New("too many rounds today")

@@ -116,3 +116,22 @@ func TestSearch(t *testing.T) {
 		t.Errorf("search page cache: %q", w.Header().Get("Cache-Control"))
 	}
 }
+
+// TestSearchBusy: with every search slot taken, the page and the API answer 503 with
+// Retry-After instead of queueing (anyone may search, and a search scans every item).
+func TestSearchBusy(t *testing.T) {
+	f := newFixture(t, false)
+	for i := 0; i < searchSlots; i++ {
+		f.s.searches <- struct{}{}
+	}
+	for _, path := range []string{"/search?q=memos", "/api/v1/search?q=memos"} {
+		w := f.get(path)
+		if w.Code != 503 || w.Header().Get("Retry-After") == "" {
+			t.Errorf("%s with the slots taken: %d, Retry-After %q", path, w.Code, w.Header().Get("Retry-After"))
+		}
+	}
+	<-f.s.searches
+	if w := f.get("/search?q=memos"); w.Code != 200 {
+		t.Errorf("with a slot free: %d", w.Code)
+	}
+}

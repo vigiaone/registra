@@ -17,19 +17,21 @@ import (
 )
 
 type server struct {
-	cfg    config
-	tmpl   *template.Template
-	st     *store
-	auth   *auth.Auth
-	tokens *auth.Tokens // draft tokens only (decision 0003)
-	masto  *mastodon
-	now    func() time.Time
+	searches chan struct{} // the searches that may run at once (searchSlots)
+	cfg      config
+	tmpl     *template.Template
+	st       *store
+	auth     *auth.Auth
+	tokens   *auth.Tokens // draft tokens only (decision 0003)
+	masto    *mastodon
+	now      func() time.Time
 
 	file *configFile                  // registra.yaml, when UPDATES_CONFIG is set
 	live atomic.Pointer[postSettings] // what registra.yaml may change while running
 
-	roundLocks sync.Map   // round id → *sync.Mutex (lockRound)
-	draftMu    sync.Mutex // the API's count-then-create of drafts
+	locksMu    sync.Mutex            // guards roundLocks
+	roundLocks map[string]*roundLock // round id → its lock while someone holds or waits for it (lockRound)
+	draftMu    sync.Mutex            // the API's count-then-create of drafts
 }
 
 func (s *server) routes() http.Handler {

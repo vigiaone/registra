@@ -207,6 +207,7 @@ func newServer(cfg config, st *store, tmpl *template.Template) (*server, error) 
 	s := &server{cfg: cfg, tmpl: tmpl, st: st, tokens: tk, now: time.Now,
 		masto: &mastodon{instance: cfg.instance, token: cfg.token, client: &http.Client{Timeout: 15 * time.Second}}}
 	s.setPosting(cfg)
+	s.searches = make(chan struct{}, searchSlots)
 	ac := cfg.auth
 	ac.Title, ac.Family, ac.Version = "registra", cfg.family, version
 	ac.Lang = s.language

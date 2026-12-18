@@ -588,11 +588,34 @@ func (s *server) handleRetract(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// roundLock is one round's lock and how many hold or wait for it.
+type roundLock struct {
+	mu   sync.Mutex
+	refs int
+}
+
 // lockRound serializes the changes to one round inside this process (the app runs as one
-// replica, decision 0002). It returns the unlock.
+// replica, decision 0002). It returns the unlock, which forgets the lock once nobody holds or
+// waits for it: the map holds only the rounds being changed right now, whatever ids are asked.
 func (s *server) lockRound(id string) func() {
-	v, _ := s.roundLocks.LoadOrStore(id, &sync.Mutex{})
-	m := v.(*sync.Mutex)
-	m.Lock()
-	return m.Unlock
+	s.locksMu.Lock()
+	if s.roundLocks == nil {
+		s.roundLocks = map[string]*roundLock{}
+	}
+	l := s.roundLocks[id]
+	if l == nil {
+		l = &roundLock{}
+		s.roundLocks[id] = l
+	}
+	l.refs++
+	s.locksMu.Unlock()
+	l.mu.Lock()
+	return func() {
+		l.mu.Unlock()
+		s.locksMu.Lock()
+		if l.refs--; l.refs == 0 {
+			delete(s.roundLocks, id)
+		}
+		s.locksMu.Unlock()
+	}
 }

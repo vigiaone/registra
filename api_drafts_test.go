@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -161,5 +162,27 @@ func TestDraftAPIFailuresCountPerClient(t *testing.T) {
 	}
 	if code := call("198.51.100.7", good); code != 200 {
 		t.Errorf("another agent with a good token: %d, want 200", code)
+	}
+}
+
+// TestRoundLocksForgotten: made-up ids from a draft token never grow the lock map, and an id
+// past the 999th of a day keeps working.
+func TestRoundLocksForgotten(t *testing.T) {
+	f := newFixture(t, true)
+	tok := f.token()
+	h := map[string]string{"Authorization": "Bearer " + tok}
+	for i := 100; i < 160; i++ {
+		if w := f.do("DELETE", "/api/v1/drafts/3001-01-01-"+strconv.Itoa(i), nil, h); w.Code != 404 {
+			t.Fatalf("DELETE a made-up id: %d", w.Code)
+		}
+	}
+	f.s.locksMu.Lock()
+	n := len(f.s.roundLocks)
+	f.s.locksMu.Unlock()
+	if n != 0 {
+		t.Errorf("%d locks left after the requests ended", n)
+	}
+	if !reRoundID.MatchString("2026-11-22-1000") || reRoundID.MatchString("2026-11-22-10000") {
+		t.Error("ids up to maxRoundsPerDay take 2 to 4 digits")
 	}
 }

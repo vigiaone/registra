@@ -3,6 +3,16 @@
 All notable changes to updates. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/updates:<version>-<build>`.
 
+## 0.7.2 — 2026-12-18
+
+### Security
+- Search: at most 2 searches run at once, each within 3 seconds; past that the page and the API
+  answer 503 with Retry-After (anyone may search, and a search scans every item's text).
+- The round locks are forgotten once nobody holds or waits for them: made-up ids sent by a
+  draft token no longer grow a map for the life of the process.
+- Round ids take up to 4 digits (the 1000th id of a day was refused) and stop at 9999 a day
+  (`too_many_rounds`, 429).
+
 ## 0.7.1 — 2026-12-18
 
 ### Security
