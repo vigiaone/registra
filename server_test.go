@@ -344,7 +344,7 @@ func TestReleaseNotes(t *testing.T) {
 	}
 	if w := f.get("/release-notes.json"); w.Code != 200 || !strings.Contains(w.Body.String(), `"app": "registra"`) {
 		t.Fatalf("/release-notes.json: %d", w.Code)
-	}	// the family's header links the release notes on every page
+	} // the family's header links the release notes on every page
 	if w := f.get("/"); !strings.Contains(w.Body.String(), `class="toggle" href="/release-notes"`) {
 		t.Error("no release notes link in the header")
 	}
