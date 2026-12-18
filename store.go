@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -12,6 +13,7 @@ import (
 	"gitlab.gutocarvalho.net/open/gcn/goweb/confkit"
 	"gitlab.gutocarvalho.net/open/gcn/goweb/dbkit"
 	"gitlab.gutocarvalho.net/open/gcn/goweb/pgkit"
+	"gitlab.gutocarvalho.net/open/gcn/goweb/report"
 	"gitlab.gutocarvalho.net/open/gcn/goweb/sqlitekit"
 )
 
@@ -142,10 +144,18 @@ func (t rtx) ExecContext(ctx context.Context, query string, args ...any) (sql.Re
 func (t rtx) QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row {
 	return t.Tx.QueryRowContext(ctx, t.d.q(query), args...)
 }
+func (t rtx) QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
+	return t.Tx.QueryContext(ctx, t.d.q(query), args...)
+}
 
 type store struct {
 	db rdb
 	pg bool
+	// reporting to the central platform (goweb/report, its decision 0013): when on, every
+	// change of what the public pages show queues the round in the same transaction.
+	rep       *report.Store
+	reporting bool
+	kick      func() // wakes the reporter after a commit
 }
 
 var errNotFound = errors.New("not found")
@@ -159,13 +169,15 @@ var errState = errors.New("round changed state")
 func openStore(target string) (*store, error) {
 	if isDSN(target) {
 		// confkit's table (the last good registra.yaml, 0.7) comes after registra-1: migrations only append
-		db, err := pgkit.Open(target, pgkit.Options{}, append(slices.Clone(pgSchema), confkit.PostgresMigrations...)...)
+		// report's queue (0.8) after them, for the same reason
+		migrations := append(append(slices.Clone(pgSchema), confkit.PostgresMigrations...), report.PostgresMigrations...)
+		db, err := pgkit.Open(target, pgkit.Options{}, migrations...)
 		if err != nil {
 			return nil, err
 		}
-		return &store{db: rdb{db}, pg: true}, nil
+		return &store{db: rdb{db}, pg: true, rep: &report.Store{DB: db}}, nil
 	}
-	db, err := sqlitekit.Open(target, false, append(slices.Clone(schema), confkit.Schema)...)
+	db, err := sqlitekit.Open(target, false, append(slices.Clone(schema), confkit.Schema, report.Schema)...)
 	if err != nil {
 		return nil, err
 	}
@@ -173,7 +185,7 @@ func openStore(target string) (*store, error) {
 		db.Close()
 		return nil, err
 	}
-	return &store{db: rdb{db}}, nil
+	return &store{db: rdb{db}, rep: &report.Store{DB: db}}, nil
 }
 
 func (s *store) Close() error { return s.db.Close() }
@@ -262,7 +274,10 @@ func (s *store) create(ctx context.Context, r *Round) error {
 	if err := insertItems(ctx, tx, r.ID, r.Items); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err := s.reportRound(ctx, tx, r.ID); err != nil {
+		return err
+	}
+	return s.commit(tx)
 }
 
 func insertItems(ctx context.Context, tx rtx, id string, items []Item) error {
@@ -462,14 +477,22 @@ func (s *store) transition(ctx context.Context, id string, from []string, set st
 	for _, f := range from {
 		all = append(all, f)
 	}
-	res, err := s.db.ExecContext(ctx, q, all...)
+	tx, err := s.db.BeginTx(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx, q, all...)
 	if err != nil {
 		return err
 	}
 	if n, _ := res.RowsAffected(); n != 1 {
 		return errState
 	}
-	return nil
+	if err := s.reportRound(ctx, tx, id); err != nil {
+		return err
+	}
+	return s.commit(tx)
 }
 
 // startPosting marks a draft as being posted before the call to Mastodon, so a second click
@@ -663,11 +686,25 @@ func (s *store) stats(ctx context.Context, now time.Time) (stats, error) {
 // setSecurity corrects the security mark of one app's items in a published round (an
 // imported post that did not say it). Nothing is posted; only the site changes.
 func (s *store) setSecurity(ctx context.Context, id, app string, on bool) (int64, error) {
-	res, err := s.db.ExecContext(ctx, `UPDATE items SET security = ? WHERE round_id = ? AND app = ?`, on, id, app)
+	tx, err := s.db.BeginTx(ctx)
 	if err != nil {
 		return 0, err
 	}
-	return res.RowsAffected()
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx, `UPDATE items SET security = ? WHERE round_id = ? AND app = ?`, on, id, app)
+	if err != nil {
+		return 0, err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return 0, err
+	}
+	if n > 0 {
+		if err := s.reportRound(ctx, tx, id); err != nil {
+			return 0, err
+		}
+	}
+	return n, s.commit(tx)
 }
 
 // openDrafts counts the rounds by one author still waiting (draft or publishing).
@@ -681,3 +718,100 @@ func (s *store) openDrafts(ctx context.Context, by string) (int, error) {
 const maxRoundsPerDay = 9999
 
 var errTooManyRounds = errors.New("too many rounds today")
+
+// commit commits tx and wakes the reporter.
+func (s *store) commit(tx rtx) error {
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	if s.reporting && s.kick != nil {
+		s.kick()
+	}
+	return nil
+}
+
+// reportRound queues a round's public state for the central platform, in tx: a published
+// round as its page shows it, a retracted one as status and time only. Other states (draft,
+// publishing, discarded) are never public and are not sent. Nothing when reporting is off.
+func (s *store) reportRound(ctx context.Context, tx rtx, id string) error {
+	if !s.reporting {
+		return nil
+	}
+	r, err := scanRound(tx.QueryRowContext(ctx, `SELECT `+roundCols+` FROM rounds r WHERE r.id = ?`, id))
+	if err != nil {
+		return err
+	}
+	var data report.RegistraRound
+	at := r.PublishedAt
+	switch r.Status {
+	case statusPublished:
+		data = report.RegistraRound{Status: r.Status, PublishedAt: r.PublishedAt.UTC(), Note: r.Note, NoteEN: r.NoteEN, PostURL: r.MastodonURL}
+		rows, err := tx.QueryContext(ctx, `SELECT app, name, component, family, from_v, to_v, level, security,
+			note, note_en, url, upstream FROM items WHERE round_id = ? ORDER BY pos`, id)
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+			var it report.RegistraItem
+			if err := rows.Scan(&it.App, &it.Name, &it.Component, &it.Family, &it.From, &it.To, &it.Level, &it.Security,
+				&it.Note, &it.NoteEN, &it.URL, &it.Upstream); err != nil {
+				rows.Close()
+				return err
+			}
+			data.Items = append(data.Items, it)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+	case statusRetracted:
+		data = report.RegistraRound{Status: r.Status, RetractedAt: r.RetractedAt.UTC()}
+		at = r.RetractedAt
+	default:
+		return nil
+	}
+	if at.IsZero() {
+		at = time.Now()
+	}
+	raw, err := json.Marshal(data)
+	if err != nil {
+		return err
+	}
+	return s.rep.Enqueue(ctx, tx.Tx, report.Item{Kind: report.KindRegistraRound, Key: id, At: at, Data: raw})
+}
+
+// reportAll queues every published and retracted round (the first time an installation
+// reports, or after the platform lost its data). It returns how many.
+func (s *store) reportAll(ctx context.Context) (int, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id FROM rounds WHERE status IN ('published','retracted') ORDER BY id`)
+	if err != nil {
+		return 0, err
+	}
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		ids = append(ids, id)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
+	for _, id := range ids {
+		tx, err := s.db.BeginTx(ctx)
+		if err != nil {
+			return 0, err
+		}
+		if err := s.reportRound(ctx, tx, id); err != nil {
+			tx.Rollback()
+			return 0, err
+		}
+		if err := tx.Commit(); err != nil {
+			return 0, err
+		}
+	}
+	return len(ids), nil
+}

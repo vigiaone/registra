@@ -26,6 +26,7 @@ Run it: `go run .` and open http://127.0.0.1:8080. Settings are UPDATES_* variab
 | `config_file.go` | `registra.yaml` (decision 0007): keys → `UPDATES_*`, reload, `GET /api/v1/config` |
 | `search.go` | `/search` and `GET /api/v1/search`: the query, the SQL (both databases), the page |
 | `api_drafts.go` | a draft token's own drafts: `GET`/`PUT`/`DELETE /api/v1/drafts[/{id}]` (decision 0008) |
+| `report.go` | reporting to a central platform (goweb `report`): `newReporter`; the store queues each public change in its transaction (`reportRound`, `reportAll`) |
 | `importdb.go` | `import-sqlite`: a SQLite file into an empty PostgreSQL database |
 | `testdb_test.go` | `testDB`: each test's database, SQLite or (with `GOWEB_TEST_BACKEND=postgres`) a throwaway PostgreSQL one |
 | `server.go` | routes, security headers, cache rules, panic recovery, rendering |

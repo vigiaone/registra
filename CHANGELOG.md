@@ -3,6 +3,15 @@
 All notable changes to updates. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/updates:<version>-<build>`.
 
+## 0.8.0 — Unreleased
+
+### Added
+- Optional reporting to a central platform: with `vigia_central` in `registra.yaml` (`url`,
+  `token_env`), every round published, retracted or corrected is sent there, only outbound
+  and only what the public pages show (never drafts, authors or retraction reasons). If the
+  platform is away, the rounds wait in the database and go when it is back.
+  `registra report-all` sends every public round again.
+
 ## 0.7.2 — 2026-12-18
 
 ### Security

@@ -27,6 +27,7 @@ import (
 
 	"gitlab.gutocarvalho.net/open/gcn/goweb/auth"
 	"gitlab.gutocarvalho.net/open/gcn/goweb/confkit"
+	"gitlab.gutocarvalho.net/open/gcn/goweb/report"
 )
 
 //go:embed templates/*.html
@@ -54,6 +55,10 @@ type config struct {
 	roles      string // UPDATES_ROLES as given (shown by /api/v1/config)
 	signIn     string // UPDATES_INSTANCE (shown by /api/v1/config)
 	auth       auth.Config
+	// central: reporting to a central platform (vigia_central in registra.yaml, or
+	// UPDATES_VIGIA_CENTRAL_URL and UPDATES_VIGIA_CENTRAL_TOKEN_ENV); off when the URL is empty
+	central      report.Settings
+	instanceName string // UPDATES_INSTANCE_NAME: which installation, for the platform; default the host name
 }
 
 func env(key, fallback string) string {
@@ -128,6 +133,14 @@ func loadConfigFrom(get func(string) string, withAuth bool) (config, error) {
 		return c, fmt.Errorf("UPDATES_MAX_CHARS must be a number from 200 to 100000 (the instance's post limit)")
 	}
 	c.maxChars = n
+	c.central = report.Settings{URL: strings.TrimSpace(get("UPDATES_VIGIA_CENTRAL_URL")), TokenEnv: strings.TrimSpace(get("UPDATES_VIGIA_CENTRAL_TOKEN_ENV"))}
+	if err := c.central.Check("UPDATES_VIGIA_CENTRAL"); err != nil {
+		return c, err
+	}
+	c.instanceName = get("UPDATES_INSTANCE_NAME")
+	if c.instanceName == "" {
+		c.instanceName, _ = os.Hostname()
+	}
 	if c.proxies, err = auth.ParseProxies(get("UPDATES_TRUSTED_PROXIES")); err != nil {
 		return c, fmt.Errorf("UPDATES_TRUSTED_PROXIES: %w", err)
 	}
@@ -238,6 +251,8 @@ const usage = `registra: the bolha's release log.
                                 correct the security mark of a published item (site only)
   registra import-sqlite <updates.db>
                                 copy a SQLite database into an empty PostgreSQL one (UPDATES_DB)
+  registra report-all           queue every published round for the central platform
+                                (vigia_central; the first time, or after the platform lost them)
 `
 
 func main() {
@@ -296,6 +311,12 @@ func main() {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	if rep, err := newReporter(cfg, st, os.Getenv); err != nil {
+		log.Fatal(err)
+	} else if rep != nil {
+		go rep.Run(ctx)
+		log.Printf("report: sending the published rounds to %s", cfg.central.URL)
+	}
 	if cf.rl != nil {
 		go cf.rl.Run(ctx, configEvery, s.applyConfig, func(err error) { log.Printf("config: refused, the last good one stays: %v", err) })
 	}
@@ -350,6 +371,7 @@ func runCommand(args []string, out io.Writer) error {
 			return err
 		}
 		defer st.Close()
+		st.reporting = cfg.central.Enabled()                                                    // queued here, sent by the server's reporter
 		m := &mastodon{instance: cfg.instance, client: &http.Client{Timeout: 30 * time.Second}} // no token: reading only
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 		defer cancel()
@@ -363,6 +385,7 @@ func runCommand(args []string, out io.Writer) error {
 			return err
 		}
 		defer st.Close()
+		st.reporting = cfg.central.Enabled()
 		n, err := st.setSecurity(context.Background(), args[1], args[2], args[3] == "on")
 		if err != nil {
 			return err
@@ -371,6 +394,22 @@ func runCommand(args []string, out io.Writer) error {
 			return fmt.Errorf("no item %s in round %s", args[2], args[1])
 		}
 		fmt.Fprintf(out, "%d item(s) of %s in %s: security %s\n", n, args[2], args[1], args[3])
+		return nil
+	case "report-all":
+		if !cfg.central.Enabled() {
+			return fmt.Errorf("report-all: no central platform set (vigia_central in registra.yaml)")
+		}
+		st, err := openStore(cfg.db)
+		if err != nil {
+			return err
+		}
+		defer st.Close()
+		st.reporting = true
+		n, err := st.reportAll(context.Background())
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "%d round(s) queued for %s; the server sends them\n", n, cfg.central.URL)
 		return nil
 	case "import-sqlite":
 		if len(args) != 2 {

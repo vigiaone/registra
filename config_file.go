@@ -14,6 +14,7 @@ import (
 	"gitlab.gutocarvalho.net/open/gcn/goweb/api"
 	"gitlab.gutocarvalho.net/open/gcn/goweb/auth"
 	"gitlab.gutocarvalho.net/open/gcn/goweb/confkit"
+	"gitlab.gutocarvalho.net/open/gcn/goweb/report"
 )
 
 // registra.yaml (decision 0007): the app's global settings in one file, written by the
@@ -34,6 +35,9 @@ import (
 //	  visibility: public
 //	  tags: ["#bolhaverso"]
 //	  max_chars: 2400
+//	vigia_central:                      # optional: send the published rounds to a central platform
+//	  url: https://central.example
+//	  token_env: VIGIA_CENTRAL_TOKEN    # the variable that holds the token, never the token
 //
 // The app reads the file again every 30 s. The posting settings (visibility, tags, max_chars)
 // change at once; the others need a restart, and /api/v1/config lists them until then. A file
@@ -47,6 +51,8 @@ type fileConfig struct {
 	FeedIDBase *string      `yaml:"feed_id_base"`
 	SignIn     *fileSignIn  `yaml:"sign_in"`
 	Posting    *filePosting `yaml:"posting"`
+	// vigia_central: reporting to a central platform (goweb/report)
+	VigiaCentral *report.Settings `yaml:"vigia_central"`
 }
 
 type fileSignIn struct {
@@ -73,6 +79,8 @@ var fileKeys = []struct{ key, env string }{
 	{"posting.visibility", "UPDATES_POST_VISIBILITY"},
 	{"posting.tags", "UPDATES_POST_TAGS"},
 	{"posting.max_chars", "UPDATES_MAX_CHARS"},
+	{"vigia_central.url", "UPDATES_VIGIA_CENTRAL_URL"},
+	{"vigia_central.token_env", "UPDATES_VIGIA_CENTRAL_TOKEN_ENV"},
 }
 
 // liveKeys change without a restart.
@@ -132,6 +140,14 @@ func parseConfigFile(data []byte) (fileSettings, error) {
 				}
 			}
 			f["UPDATES_ROLES"] = strings.Join(fc.SignIn.Roles, ",")
+		}
+	}
+	if fc.VigiaCentral != nil {
+		if err := fc.VigiaCentral.Check("vigia_central"); err != nil {
+			errs = append(errs, err)
+		} else if fc.VigiaCentral.Enabled() {
+			f["UPDATES_VIGIA_CENTRAL_URL"] = fc.VigiaCentral.URL
+			f["UPDATES_VIGIA_CENTRAL_TOKEN_ENV"] = fc.VigiaCentral.TokenEnv
 		}
 	}
 	if fc.Posting != nil {
