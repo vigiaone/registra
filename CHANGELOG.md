@@ -3,7 +3,7 @@
 All notable changes to updates. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/updates:<version>-<build>`.
 
-## 0.8.0 — Unreleased
+## 0.8.0 — 2026-12-18
 
 ### Added
 - Optional reporting to a central platform: with `vigia_central` in `registra.yaml` (`url`,
