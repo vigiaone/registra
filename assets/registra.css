@@ -148,4 +148,4 @@ form.inline{display:inline;margin:0}
 .search-go{align-self:end}
 .search-go button{width:100%}
 .search-msg{margin:18px 0 10px;color:var(--text-dim)}
-.search-msg strong{color:var(--text)}
+.search-msg strong{color:var(--text);font-variant-numeric:tabular-nums}
