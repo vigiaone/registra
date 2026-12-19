@@ -42,7 +42,7 @@ is posted and the page shows the new text.
 
 ## API
 
-Every app of the family (vigia, rastreia, atualiza, registra) speaks the same JSON API style, from
+Every app of the vigia family (monitora, rastreia, atualiza, registra) speaks the same JSON API style, from
 open/gcn/goweb's `api` package. **The contract is [`openapi.yaml`](openapi.yaml)** (OpenAPI 3.1),
 also served at `GET /api/v1/openapi.json`; a test fails when a route and the document differ
 ([decision 0005](docs/decisions/0005-api-v1-openapi.md)).
