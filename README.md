@@ -153,6 +153,17 @@ Sign-in, CSRF and the tokens come from the `goweb` module; the look from `open/g
 
 ## Install
 
+### Docker image
+
+Public: pulling needs no account. The image is
+[`registry.gutocarvalho.net/images/registra`](https://gitlab.gutocarvalho.net/images/registra/container_registry).
+Each build is tagged `X.Y.Z-BUILD` (immutable: pin this one), `X.Y.Z` and `latest`; the
+versions are in the [CHANGELOG](CHANGELOG.md).
+
+```sh
+docker pull registry.gutocarvalho.net/images/registra:latest
+```
+
 ```sh
 cp .env.example .env    # fill in the secret, the Mastodon app and (later) the account token
 docker compose up -d
