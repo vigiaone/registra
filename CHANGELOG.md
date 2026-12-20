@@ -3,6 +3,13 @@
 All notable changes to updates. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/updates:<version>-<build>`.
 
+## 0.10.1 — 2026-12-20
+
+### Fixed
+
+- With no `UPDATES_LINK_DOMAINS`, an item address whose host a browser reads as an IP address
+  (such as `127.1` or `0x7f000001`) is now refused too, like any other IP address.
+
 ## 0.10.0 — 2026-12-20
 
 ### Added

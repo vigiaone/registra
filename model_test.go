@@ -242,7 +242,8 @@ func TestLinkDomains(t *testing.T) {
 	// the default (empty): any host name, never an IP address
 	withLinkDomains(t, nil)
 	for host, want := range map[string]bool{"x.example.org": true, "spdf.bolha.in": true, "example.net/docs": true,
-		"10.0.0.1": false, "203.0.113.7/admin": false} {
+		"10.0.0.1": false, "203.0.113.7/admin": false, "127.1": false, "0x7f000001": false, "0x7f.1/x": false,
+		"2130706433": false, "x.example.org.123": false, "0x.example.org": true, "a1.example.org": true} {
 		if linkHost(host) != want {
 			t.Errorf("default: linkHost(%q) != %v", host, want)
 		}

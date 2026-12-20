@@ -203,9 +203,23 @@ func validate(r *Round) []FieldError {
 // IP address).
 var linkDomains []string
 
+// numericHost: a host a browser reads as an IPv4 address although netip refuses it (127.1,
+// 0x7f000001, 2130706433): the WHATWG URL rule, a last label that is a number.
+func numericHost(host string) bool {
+	last := strings.ToLower(host[strings.LastIndex(host, ".")+1:])
+	if last == "" {
+		return false
+	}
+	if strings.HasPrefix(last, "0x") {
+		last = last[2:]
+		return strings.Trim(last, "0123456789abcdef") == ""
+	}
+	return strings.Trim(last, "0123456789") == ""
+}
+
 func linkHost(hostPath string) bool {
 	host := strings.SplitN(hostPath, "/", 2)[0]
-	if _, err := netip.ParseAddr(host); err == nil {
+	if _, err := netip.ParseAddr(host); err == nil || numericHost(host) {
 		return false
 	}
 	if len(linkDomains) == 0 {
