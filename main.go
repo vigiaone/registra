@@ -9,6 +9,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"gitlab.gutocarvalho.net/open/gcn/goweb/apidocs"
 	"html/template"
 	"io"
 	"log"
@@ -203,7 +204,11 @@ func healthcheck() int {
 
 // parseTemplates loads the pages with the helpers they use.
 func parseTemplates() (*template.Template, error) {
-	return template.New("").Funcs(funcs).ParseFS(templateFS, "templates/*.html")
+	t, err := template.New("").Funcs(funcs).Funcs(apidocs.Funcs).ParseFS(templateFS, "templates/*.html")
+	if err != nil {
+		return nil, err
+	}
+	return t.Parse(apidocs.Template) // the API page (goweb apidocs)
 }
 
 func draftTokens(dataDir string) *auth.Tokens {

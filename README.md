@@ -46,6 +46,8 @@ Every app of the vigia family (monitora, rastreia, atualiza, registra) speaks th
 open/gcn/goweb's `api` package. **The contract is [`openapi.yaml`](openapi.yaml)** (OpenAPI 3.1),
 also served at `GET /api/v1/openapi.json`; a test fails when a route and the document differ
 ([decision 0005](docs/decisions/0005-api-v1-openapi.md)).
+**API** in the menu (`/api-docs`) documents every route, with examples, for everyone; it makes
+no tokens here (reads are public, draft tokens come from the command line).
 
 | Route | Who | Returns |
 |---|---|---|

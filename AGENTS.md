@@ -32,6 +32,7 @@ Run it: `go run .` and open http://127.0.0.1:8080. Settings are UPDATES_* variab
 | `server.go` | routes, security headers, cache rules, panic recovery, rendering |
 | `pages.go` | public pages and the draft pages (edit, publish, discard, retract) |
 | `api.go` | the API on goweb's `api.Router`: public reads (rounds, apps, search, config, health) and the draft routes (`RequireScope` drafts:write; `POST /api/drafts` alias kept) |
+| `apidocs_test.go`, `templates/apidocs.html` | `/api-docs`, the menu's API page: goweb `apidocs`, documentation only (`handleAPIDocs` in `server.go`) |
 | `openapi.yaml` | the API's contract (OpenAPI 3.1), embedded and served at `/api/v1/openapi.json`; `TestAPIContract` holds it against the routes: change both together |
 | `feeds.go` | Atom and JSON Feed |
 | `mastodon.go` | posting to the official account and reading timelines |

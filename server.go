@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"fmt"
+	"gitlab.gutocarvalho.net/open/gcn/goweb/apidocs"
 	"html/template"
 	"io/fs"
 	"log"
@@ -64,6 +65,8 @@ func (s *server) routes() http.Handler {
 	mux.HandleFunc("GET /feed.xml", s.handleAtom)
 	mux.HandleFunc("GET /feed.json", s.handleJSONFeed)
 	mux.HandleFunc("GET /release-notes", s.handleNotes)
+	mux.HandleFunc("GET /api-docs", s.handleAPIDocs)
+	apidocs.Register(mux)
 	mux.Handle("GET /release-notes.json", relnotes.JSONHandler("registra", version, releases))
 
 	// Signed in: viewers see the drafts, editors change and publish them.
@@ -138,6 +141,8 @@ type page struct {
 	Version  string
 	Path     string
 	Notes    bool
+	APIDocsP bool          // the menu marks API as the current page
+	APIPage  *apidocs.Page // /api-docs (goweb apidocs)
 	Releases template.HTML
 	Status   int
 	ErrKey   string
@@ -164,6 +169,26 @@ func (s *server) newPage(w http.ResponseWriter, r *http.Request) page {
 func (s *server) private(w http.ResponseWriter, r *http.Request, p *page) {
 	p.Public = false
 	p.CSRF = s.auth.CSRFInput(w, r)
+}
+
+// handleAPIDocs is the API page (goweb apidocs, its decision 0014), documentation only: the
+// reads are public, and draft tokens (drafts:write) are made on the command line.
+func (s *server) handleAPIDocs(w http.ResponseWriter, r *http.Request) {
+	p := s.newPage(w, r)
+	T, base := p.T, s.cfg.baseURL
+	o := apidocs.Options{App: "registra", Kicker: "registra", BaseURL: base, Lang: p.Lang, Lede: T["api_lede"], Rule: T["api_rule"],
+		Scopes: []apidocs.Def{{Name: scopeDrafts, What: T["api_scope_drafts"]}},
+		Examples: []apidocs.Example{
+			{Title: T["api_ex_search"], Code: "API=" + base + "/api/v1\ncurl -s \"$API/search?q=mastodon\""},
+			{Title: T["api_ex_draft"], Code: "TOKEN=updates_…   # " + T["api_from_vault"] + "\ncurl -s -X POST -H \"Authorization: Bearer $TOKEN\" -H \"Content-Type: application/json\" \\\n  -d @rascunho.json $API/drafts"}}}
+	ap, err := apidocs.Build(openapiDoc, o)
+	if err != nil {
+		log.Printf("api docs: %v", err)
+		s.renderError(w, r, http.StatusInternalServerError)
+		return
+	}
+	p.APIPage, p.APIDocsP = &ap, true
+	s.render(w, http.StatusOK, "apidocs.html", p)
 }
 
 func (s *server) handleNotes(w http.ResponseWriter, r *http.Request) {

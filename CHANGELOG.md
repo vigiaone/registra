@@ -3,6 +3,13 @@
 All notable changes to updates. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/updates:<version>-<build>`.
 
+## 0.9.0 — 2026-12-20
+
+### Added
+- **API in the menu.** The page documents every route (how to call, scopes and errors, examples
+  you copy, parameters), the same page as the other apps of the family. Reading needs no token;
+  draft tokens still come from the command line.
+
 ## 0.8.1 — 2026-12-18
 
 ### Fixed
