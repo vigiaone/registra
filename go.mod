@@ -3,7 +3,7 @@ module gitlab.gutocarvalho.net/open/bolha/registra
 go 1.26.0
 
 require (
-	gitlab.gutocarvalho.net/open/gcn/goweb v0.22.4
+	gitlab.gutocarvalho.net/open/gcn/goweb v0.23.1
 	golang.org/x/net v0.63.0
 )
 
