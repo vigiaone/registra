@@ -18,7 +18,7 @@ services:
       UPDATES_DB: postgres://registra:${REGISTRA_DB_PASSWORD:?set REGISTRA_DB_PASSWORD in .env}@postgres:5432/registra?sslmode=disable
       UPDATES_DATA_DIR: /data
     volumes:
-      - ./data/registra:/data   # the draft tokens
+      - ./data/registra:/data   # the draft tokens and the sessions ended by sign-out
       # registra.yaml (optional): mount its directory and set UPDATES_CONFIG=/config/registra.yaml
       # - ./config:/config:ro
     read_only: true

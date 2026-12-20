@@ -201,10 +201,11 @@ good one stays.
 | `UPDATES_LISTEN` | `:8080` | address to listen on; the healthcheck follows it |
 | `UPDATES_LANG` | `pt` | language when the browser asks for neither pt nor en; the feeds' language |
 | `UPDATES_FAMILY` | `bolha` | the look: `bolha` (yellow) or `gcn` (red) |
-| `UPDATES_DATA_DIR` | `data` (`/data` in the image) | the draft tokens, and the SQLite file when `UPDATES_DB` is not set |
+| `UPDATES_DATA_DIR` | `data` (`/data` in the image) | the draft tokens, the sessions ended by sign-out, and the SQLite file when `UPDATES_DB` is not set |
 | `UPDATES_DB` | `<UPDATES_DATA_DIR>/updates.db` | the database: a `postgres://` DSN (set by the compose file) or a SQLite file |
 | `UPDATES_BASE_URL`, `UPDATES_SECRET` | | sign-in (goweb): public URL, 32+ character secret |
 | `UPDATES_INSTANCE`, `UPDATES_CLIENT_ID`, `UPDATES_CLIENT_SECRET`, `UPDATES_ROLES` | | the Mastodon app for sign-in and the roles that sign in |
+| `UPDATES_SESSIONS_FILE` | `<UPDATES_DATA_DIR>/sessions.json` | the sessions ended by sign-out, so a copied cookie stays refused after a restart |
 | `UPDATES_MASTODON_INSTANCE` | | where the posting account lives (an https URL); required with a token and for `import-mastodon` |
 | `UPDATES_MASTODON_TOKEN` | | the posting account's token; empty = posting off |
 | `UPDATES_POST_VISIBILITY` | `public` | `public`, `unlisted`, `private` or `direct` |

@@ -3,6 +3,17 @@
 All notable changes to updates. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/updates:<version>-<build>`.
 
+## 0.10.2 — 2026-12-20
+
+### Security
+
+- **Signing out now ends the session on the server.** Before, sign-out only cleared the
+  cookie in your browser, and a copy of it kept working until it expired. The ended sessions
+  are kept in `sessions.json` in `UPDATES_DATA_DIR` (`UPDATES_SESSIONS_FILE` to move it), so
+  they stay ended after a restart.
+- `registra token add` without `--days` now warns on stderr that the token never ends; the
+  token alone still goes to stdout (goweb 0.25.0).
+
 ## 0.10.1 — 2026-12-20
 
 ### Fixed
