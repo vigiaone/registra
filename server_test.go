@@ -439,15 +439,33 @@ func TestHealthURL(t *testing.T) {
 }
 
 func TestConfig(t *testing.T) {
-	for _, k := range []string{"LISTEN", "LANG", "FAMILY", "MASTODON_INSTANCE", "MASTODON_TOKEN", "POST_VISIBILITY", "POST_TAGS", "MAX_CHARS"} {
+	for _, k := range []string{"LISTEN", "LANG", "FAMILY", "MASTODON_INSTANCE", "MASTODON_TOKEN", "POST_VISIBILITY", "POST_TAGS", "MAX_CHARS", "LINK_DOMAINS"} {
 		t.Setenv("UPDATES_"+k, "")
 	}
 	c, err := loadConfig(false)
-	if err != nil || c.listen != ":8080" || c.lang != "pt" || c.family != "bolha" || c.maxChars != 2400 || c.visibility != "public" || c.token != "" || c.tags != "" {
+	if err != nil || c.listen != ":8080" || c.lang != "pt" || c.family != "bolha" || c.maxChars != 2400 || c.visibility != "public" || c.token != "" || c.tags != "" ||
+		c.instance != "" || c.links != nil {
 		t.Fatalf("defaults: %+v %v", c, err)
 	}
+	// posting needs to know where: a token without an instance does not start, and says why
+	t.Setenv("UPDATES_MASTODON_TOKEN", "tok")
+	if _, err := loadConfig(false); err == nil || !strings.Contains(err.Error(), "UPDATES_MASTODON_INSTANCE is required") || strings.Contains(err.Error(), "tok") {
+		t.Fatalf("token without instance: %v", err)
+	}
+	t.Setenv("UPDATES_MASTODON_INSTANCE", "https://example.social/")
+	if c, err := loadConfig(false); err != nil || c.instance != "https://example.social" {
+		t.Fatalf("instance: %q %v", c.instance, err)
+	}
+	t.Setenv("UPDATES_MASTODON_TOKEN", "")
+	t.Setenv("UPDATES_MASTODON_INSTANCE", "")
+	t.Setenv("UPDATES_LINK_DOMAINS", "example.org,example.net")
+	if c, err := loadConfig(false); err != nil || strings.Join(c.links, " ") != "example.org example.net" {
+		t.Fatalf("link domains: %v %v", c.links, err)
+	}
+	t.Setenv("UPDATES_LINK_DOMAINS", "")
 	for k, v := range map[string]string{"UPDATES_FAMILY": "rabi", "UPDATES_LISTEN": "8080", "UPDATES_LANG": "de",
-		"UPDATES_MASTODON_INSTANCE": "http://bolha.us", "UPDATES_POST_VISIBILITY": "everyone", "UPDATES_MAX_CHARS": "10", "UPDATES_POST_TAGS": "bolhaverso"} {
+		"UPDATES_MASTODON_INSTANCE": "http://bolha.us", "UPDATES_POST_VISIBILITY": "everyone", "UPDATES_MAX_CHARS": "10", "UPDATES_POST_TAGS": "bolhaverso",
+		"UPDATES_LINK_DOMAINS": "https://example.org"} {
 		t.Run(k, func(t *testing.T) {
 			t.Setenv(k, v)
 			if _, err := loadConfig(false); err == nil {

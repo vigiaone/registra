@@ -4,20 +4,22 @@ The bolha's release log, at [registra.bolha.io](https://registra.bolha.io): ever
 bolha and gcn services, with the old version, the new one and the reason. Each batch of
 upgrades is a **round**: the agent that did the work sends it as a draft, a person checks the
 exact post and publishes it to the site and, in the same click, to the
-[@atualizacoes](https://bolha.us/@atualizacoes) account on bolha.us.
+[@atualizacoes](https://bolha.us/@atualizacoes) account on bolha.us. It is part of the vigia
+stack, with monitora, rastreia and atualiza, and speaks the same API.
 
 ## Contents
 
-- [Using it](#using-it)
-- [Sending a draft (API)](#sending-a-draft-api)
-- [Testing and security](#testing-and-security)
-- [Architecture](#architecture)
+- [How it works](#how-it-works)
 - [Install](#install)
-- [Versions](#versions)
+- [API](#api)
+- [Commands](#commands)
+- [Architecture](#architecture)
+- [Testing and security](#testing-and-security)
 - [Development](#development)
+- [Versions](#versions)
 - [License](#license)
 
-## Using it
+## How it works
 
 **Everyone** sees the published rounds, newest first and grouped by day, with filters (bolha,
 gcn, security), a page per app with its whole history (`/apps/<app>`), a search (`/search`: words
@@ -25,69 +27,335 @@ from the app, versions and notes, by family, security fixes only, a period), and
 (`/feed.xml` Atom, `/feed.json` JSON Feed with the structured items). Pages are in Portuguese
 and English.
 
-**People of the bolha team** sign in with their bolha.us account. Viewers (Sábios, Protetores)
-see the drafts; editors (Magos) and admins (Fundador) edit them, create rounds on the web and
+**Agents** (the scripts or coding agents that do the upgrades) send each round to the API as a
+draft, with a draft token made on the server. A token never publishes.
+
+**The team** signs in with their Mastodon account; their role on the instance decides what they
+can do. Viewers see the drafts; editors and admins edit them, create rounds on the web and
 publish:
 
-- **Publish to the site and Mastodon**: posts the previewed text on @atualizacoes and publishes
-  the round. The text is the house format (`## Bolha Updates`, `## GCN Updates`, the address in
-  a sub-item, the vaults without one), a link to the round and the hashtags of `UPDATES_POST_TAGS`.
+- **Publish to the site and Mastodon**: posts the previewed text on the official account and
+  publishes the round. The text is the house format (`## Bolha Updates`, `## GCN Updates`, the
+  address in a sub-item, the vaults without one), a link to the round and the hashtags of
+  `UPDATES_POST_TAGS`.
 - **Publish to the site only**, or **Discard**.
 - **Retract** a published round (listed under "Recently published" on the drafts page): it
-  leaves every public page and feed and its @atualizacoes post is deleted; the record stays on
-  the drafts page with who, when and why ([0004](docs/decisions/0004-retract-published-rounds.md)).
+  leaves every public page and feed and its post is deleted; the record stays on the drafts page
+  with who, when and why ([0004](docs/decisions/0004-retract-published-rounds.md)).
 
 The post goes out exactly as previewed: if the round changed after the page was opened, nothing
 is posted and the page shows the new text.
 
-## API
+## Install
 
-Every app of the vigia family (monitora, rastreia, atualiza, registra) speaks the same JSON API style, from
-open/gcn/goweb's `api` package. **The contract is [`openapi.yaml`](openapi.yaml)** (OpenAPI 3.1),
-also served at `GET /api/v1/openapi.json`; a test fails when a route and the document differ
-([decision 0005](docs/decisions/0005-api-v1-openapi.md)).
-**API** in the menu (`/api-docs`) documents every route, with examples, for everyone; it makes
-no tokens here (reads are public, draft tokens come from the command line).
+registra runs on any host with Docker. [`docker-compose.yml`](docker-compose.yml) brings
+everything it needs: registra and PostgreSQL. There is no worker; the one container serves the
+site, the API and the posting. Set aside half an hour; step 2 happens in the Mastodon web
+interface.
 
-| Route | Who | Returns |
-|---|---|---|
-| `GET /api/v1/rounds?filter=bolha\|gcn\|sec&limit=&offset=` | public | published rounds, newest first, with `total` |
-| `GET /api/v1/rounds/{id}` | public | one published round |
-| `GET /api/v1/apps` | public | every app with its latest version |
-| `GET /api/v1/apps/{app}` | public | every published version of one app |
-| `GET /api/v1/search?q=&app=&family=&security=&from=&to=&limit=&offset=` | public | matching published items, newest first, with `total` (the site's `/search`) |
-| `GET /api/v1/config` | public | the settings in force and the state of `registra.yaml` |
-| `GET /api/v1/health` | public | `app`, `version`, `status` (ok/degraded/down), `checks` |
-| `POST /api/v1/drafts` | token with `drafts:write` | creates a draft (below) |
-| `GET /api/v1/drafts`, `GET /api/v1/drafts/{id}` | the same token | its own drafts; one of its rounds in any state (published: its links) |
-| `PUT /api/v1/drafts/{id}`, `DELETE /api/v1/drafts/{id}` | the same token | changes or discards its own draft, while it is a draft |
+### 1. What you need
 
-Reads show what the site shows: published rounds only, never a draft or who published.
-Errors are `{"error": "<code>", "message": "...", "fields": [...]}`; times are RFC 3339 UTC.
+- **A Mastodon instance where you are an admin**, at least 4.3 (sign-in uses the `profile`
+  scope). The team signs in with their accounts there.
+- **An account there for the posts** (e.g. `@releases`), if rounds should also go out as posts.
+  Without it registra publishes to the site only.
+- **An address behind HTTPS** for registra (e.g. `registra.example.org`). The sign-in cookie
+  needs it.
+- Nothing paid. The image is public; pulling it needs no account.
 
-## Sending a draft (API)
+Know two things this app does its own way before you install it:
+- The post is Markdown, sent as `text/markdown`. Instances that render it (glitch-soc forks) show
+  headings and lists; a stock Mastodon shows the text as it is, `##` included.
+- Each item's family is `bolha`, `gcn` or `both`, and the post's section titles follow from it
+  (`toot.go`).
+
+An item's address (`url`) may be any host name; to allow only your own domains, set
+`UPDATES_LINK_DOMAINS`.
 
 ```sh
-curl -sS https://registra.bolha.io/api/v1/drafts \
-  -H "Authorization: Bearer $UPDATES_DRAFT_TOKEN" -H 'Content-Type: application/json' \
-  -d '{"items":[{"app":"memos","name":"Memos","family":"gcn","from":"26.11.1","to":"26.11.2",
-       "url":"memos.gutocarvalho.net"},
-      {"app":"psono-server","name":"Cofre GCN","component":"API/backend","family":"gcn",
-       "from":"7.5.11","to":"7.5.12","security":true,
-       "note":"Corrige leitura indevida ao mover links.","upstream":"https://gitlab.com/psono/psono-server/-/tags/v7.5.12"}]}'
+git clone https://gitlab.gutocarvalho.net/open/bolha/registra.git && cd registra
+cp .env.example .env                  # database passwords, image, port: read by docker compose
+cp registra.env.example registra.env  # registra's settings: filled in steps 2 and 3
 ```
 
-The answer (201) has the round's `id`, its draft page and the `preview` of the post. Fields
-per item: `app` (a slug that groups the history), `name`, `component` (a part of a multi-part
-app), `family` (`bolha`, `gcn`, `both`), `from`, `to`, `level` (`patch`, `minor`, `major`,
-`rebuild`; computed from the versions when left out), `security`, `note`, `note_en`, `url`
-(the host, without `https://`), `upstream` (https). A refusal (422) lists the fields to fix
-(`item` counts from 0). A draft token holds the `drafts:write` scope: it creates drafts and
-sees, changes (`PUT`, the same body) and discards (`DELETE`) its own, while they are drafts; any
-other round is 404 to it. It never publishes or opens a page
-([0003](docs/decisions/0003-draft-tokens-and-publishing.md), [0008](docs/decisions/0008-draft-token-own-drafts.md)).
-`POST /api/drafts` (before 0.4.0) still works. Tokens:
-`registra token add <name> [--days N]`, `registra token list`, `registra token revoke <id>`.
+Fill `.env`. Make each password with `openssl rand -hex 24`.
+
+### 2. The Mastodon instance
+
+All of this happens on the instance, signed in as an admin.
+
+**a. The team's roles.** In *Administration → Roles*, the roles of the people who handle releases
+(a stock instance has Owner, Admin and Moderator) are already there or you create them. Signing in
+only reads the role's name, so a role needs no permission for registra. In `registra.env`,
+`UPDATES_ROLES` lists the roles that sign in, spelled exactly as the instance spells them, each
+with its level:
+
+| Level | Can |
+|---|---|
+| `admin`, `editor` | see, edit and create drafts, publish, retract |
+| no level (viewer) | see the drafts and the recently published |
+
+For example `UPDATES_ROLES=Owner=admin,Admin=editor,Moderator`. An account whose role is not
+listed cannot sign in.
+
+**b. The sign-in app.** Register it once (the answer has `client_id` and `client_secret`):
+
+```sh
+curl -F client_name=registra -F scopes=profile \
+  -F redirect_uris=https://registra.example.org/auth/callback \
+  https://example.social/api/v1/apps
+```
+
+Put them in `UPDATES_CLIENT_ID` and `UPDATES_CLIENT_SECRET`, with `UPDATES_INSTANCE` and
+`UPDATES_BASE_URL`. The token a sign-in gets is used once, to read the role, and then revoked.
+
+**c. The posting account** (optional). It gets the posts, and registra deletes a post when a
+round is retracted:
+1. Create the account as usual.
+2. In its *Preferences → Profile*, mark it as a bot. It needs no role.
+3. Signed in as that account, make an application in *Preferences → Development → New
+   application* with only the scopes in the table below.
+4. Open the application and copy "Your access token" to `UPDATES_MASTODON_TOKEN`, with the
+   account's instance in `UPDATES_MASTODON_INSTANCE` (required with a token: registra won't
+   start without it).
+
+Set `UPDATES_MAX_CHARS` to the instance's post limit (500 on a stock Mastodon): a draft that
+would make a longer post is refused.
+
+| Token | Scopes | Account | For | Required |
+|---|---|---|---|---|
+| `UPDATES_CLIENT_ID` + `UPDATES_CLIENT_SECRET` | `profile` | the sign-in app (no account) | the team's sign-in | yes |
+| `UPDATES_MASTODON_TOKEN` | `read:accounts read:statuses write:statuses` | the posting account | posting a round; deleting its post on retract; after an interrupted post, looking for it among the account's latest posts before posting again | no: empty means site only |
+| draft token (`registra token add`, step 3) | `drafts:write` (registra's own) | none: kept by registra in `/data` | agents send, see, change and discard their own drafts | to use the draft API |
+| `VIGIA_CENTRAL_TOKEN` (named by `UPDATES_VIGIA_CENTRAL_TOKEN_ENV`) | the platform's | none | sending published rounds to a central platform | no |
+
+**d. Test the tokens** before going on:
+
+```sh
+# the sign-in app: 200 and an access_token (401 invalid_client: wrong id or secret)
+curl -s -w '\n%{http_code}\n' -F grant_type=client_credentials -F scope=profile \
+  -F client_id="$UPDATES_CLIENT_ID" -F client_secret="$UPDATES_CLIENT_SECRET" \
+  https://example.social/oauth/token
+# the posting token: 200 and the posting account (401: wrong token)
+curl -s -H "Authorization: Bearer $UPDATES_MASTODON_TOKEN" \
+  https://example.social/api/v1/accounts/verify_credentials
+# read:statuses: 200 and its latest post, or [] (403: the scope is missing)
+curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $UPDATES_MASTODON_TOKEN" \
+  "https://example.social/api/v1/accounts/<id from the answer above>/statuses?limit=1"
+```
+
+`write:statuses` shows on the application's page; the first publish uses it.
+
+### 3. Start
+
+Fill in the rest of `registra.env` (`UPDATES_SECRET` with `openssl rand -hex 32`), then:
+
+```sh
+docker compose up -d
+docker compose logs registra   # "registra X listening on :8080 (posting on)"; "off" without a posting token
+curl -s http://127.0.0.1:8080/healthz            # ok
+curl -s http://127.0.0.1:8080/api/v1/health      # "status": "ok", with the database check
+```
+
+PostgreSQL creates the `registra` database and its role on first boot (`contrib/initdb`), and
+registra applies its own migrations at start. Point your HTTPS reverse proxy at `127.0.0.1:8080`
+for `UPDATES_BASE_URL`, and set `UPDATES_TRUSTED_PROXIES` to the address it connects from, as the
+container sees it (with the proxy on the same host, the compose network's gateway). Then:
+1. Open the site, and `/api-docs` for the API.
+2. Sign in with a team account (`/login`) and open `/drafts`.
+3. Make the first draft token, for the agent that will send rounds. It is printed once: keep it
+   in your vault.
+
+```sh
+docker compose exec registra /registra token add release-agent --days 365
+curl -s -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8080/api/v1/drafts   # 200, "drafts": []
+```
+
+### Upgrading
+
+The compose file runs `registry.gutocarvalho.net/images/registra:latest` unless `REGISTRA_IMAGE`
+in `.env` says otherwise. In production pin the immutable `X.Y.Z-BUILD` tag of a release there
+(see [CHANGELOG](CHANGELOG.md) and [Versions](#versions)); to upgrade, change it to the new
+release and run `docker compose up -d` (with `latest`: `docker compose pull` first). registra migrates its own tables at start. To run a build of this
+checkout instead, `docker build --build-arg BUILD=local -t registra:local .` and
+`REGISTRA_IMAGE=registra:local`.
+
+### Settings
+
+Every setting is in [`registra.env.example`](registra.env.example), commented;
+`docker-compose.yml` builds the database address from `.env`
+([`.env.example`](.env.example)). The image is distroless, runs as nonroot (65532) with a
+read-only filesystem; `/data` (`./data/registra`) holds the draft tokens.
+
+The global settings can also go in `registra.yaml`
+([example](examples/registra.yaml), [decision 0007](docs/decisions/0007-yaml-settings.md)), named
+by `UPDATES_CONFIG` (mount its directory: see the comment in `docker-compose.yml`); each key
+stands for one variable below and wins over it. Secrets and where the process runs stay in the
+environment. The file is read again every 30 s: the posting settings change at once, the others
+on restart (`GET /api/v1/config` lists them); a file that does not load is refused and the last
+good one stays.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `UPDATES_CONFIG` | | the path of `registra.yaml` (mount its directory: the file is replaced, not edited) |
+| `UPDATES_LISTEN` | `:8080` | address to listen on; the healthcheck follows it |
+| `UPDATES_LANG` | `pt` | language when the browser asks for neither pt nor en; the feeds' language |
+| `UPDATES_FAMILY` | `bolha` | the look: `bolha` (yellow) or `gcn` (red) |
+| `UPDATES_DATA_DIR` | `data` (`/data` in the image) | the draft tokens, and the SQLite file when `UPDATES_DB` is not set |
+| `UPDATES_DB` | `<UPDATES_DATA_DIR>/updates.db` | the database: a `postgres://` DSN (set by the compose file) or a SQLite file |
+| `UPDATES_BASE_URL`, `UPDATES_SECRET` | | sign-in (goweb): public URL, 32+ character secret |
+| `UPDATES_INSTANCE`, `UPDATES_CLIENT_ID`, `UPDATES_CLIENT_SECRET`, `UPDATES_ROLES` | | the Mastodon app for sign-in and the roles that sign in |
+| `UPDATES_MASTODON_INSTANCE` | | where the posting account lives (an https URL); required with a token and for `import-mastodon` |
+| `UPDATES_MASTODON_TOKEN` | | the posting account's token; empty = posting off |
+| `UPDATES_POST_VISIBILITY` | `public` | `public`, `unlisted`, `private` or `direct` |
+| `UPDATES_FEED_ID_BASE` | | base of the feed entry ids, when it must stay on an older domain |
+| `UPDATES_LINK_DOMAINS` | empty | the only domains an item's address may be on, comma separated, each with its subdomains; empty = any host name (never an IP address). Read at start |
+| `UPDATES_POST_TAGS` | | hashtags that close every post, such as `#releases`; empty = none |
+| `UPDATES_MAX_CHARS` | `2400` | the instance's post limit (500 on a stock Mastodon) |
+| `UPDATES_TRUSTED_PROXIES` | empty | whose `X-Forwarded-For` the draft API's failure limit believes: the address the edge connects from, as the container sees it (without it every caller behind the proxy shares one address) |
+| `UPDATES_VIGIA_CENTRAL_URL`, `UPDATES_VIGIA_CENTRAL_TOKEN_ENV`, `UPDATES_INSTANCE_NAME` | | optional: send the published rounds to a central platform |
+
+### Other ways to run
+
+**Kubernetes.** Run the image (`registry.gutocarvalho.net/images/registra`) as a Deployment with
+a volume at `/data`, the settings in a Secret given through `envFrom`, `UPDATES_DB` pointing at a
+PostgreSQL database the app's role owns, and your ingress terminating TLS.
+
+**From source.** `go build -o registra .`, then run `./registra` with the variables of
+`registra.env.example` set. Without `UPDATES_DB` it keeps everything in a SQLite file in
+`UPDATES_DATA_DIR` ([decision 0002](docs/decisions/0002-sqlite-rounds.md)): fine for a small
+install; `registra import-sqlite` moves it to PostgreSQL later.
+
+## API
+
+The site's data and the draft inbox are in a JSON API under `/api/v1`, on goweb's API standard,
+the same in every app of the vigia stack. Reads are public, like the site and its feeds; only
+the draft routes take a token. **The contract is [`openapi.yaml`](openapi.yaml)** (OpenAPI 3.1),
+also served at `GET /api/v1/openapi.json`; a test fails when a route and the document differ
+([decision 0005](docs/decisions/0005-api-v1-openapi.md)).
+
+### Getting a token
+
+**API** in the menu (`/api-docs`) documents every route, with examples, for everyone. Here it is
+documentation only: it makes no tokens. Draft tokens come from the command line on the server,
+one per agent, printed once:
+
+```sh
+docker compose exec registra /registra token add release-agent --days 365
+docker compose exec registra /registra token list
+docker compose exec registra /registra token revoke <id>
+```
+
+Send it as `Authorization: Bearer updates_...`. A signed-in browser session never reaches the
+draft API.
+
+| Scope | Lets the token |
+|---|---|
+| `drafts:write` (every draft token) | create drafts; list, read, change and discard its own while they are drafts; read what became of its rounds. Any other round is 404 to it, and it never publishes or opens a page ([0003](docs/decisions/0003-draft-tokens-and-publishing.md), [0008](docs/decisions/0008-draft-token-own-drafts.md)) |
+
+### Endpoints
+
+| | |
+|---|---|
+| `GET /api/v1/openapi.json` | The contract (OpenAPI 3.1), public; `/api-docs` shows it for people |
+| `GET /api/v1/health` | `app`, `version`, `status` (ok/degraded/down; 503 when down), `checks` (database, last round) |
+| `GET /api/v1/rounds?filter=bolha\|gcn\|sec&limit=&offset=` | Published rounds, newest first, with `total` |
+| `GET /api/v1/rounds/{id}` | One published round |
+| `GET /api/v1/apps` | Every app with its latest version |
+| `GET /api/v1/apps/{app}` | Every published version of one app |
+| `GET /api/v1/search?q=&app=&family=&security=&from=&to=&limit=&offset=` | Matching published items, newest first, with `total` (the site's `/search`) |
+| `GET /api/v1/config` | The settings in force (`link_domains` included) and the state of `registra.yaml` |
+| `POST /api/v1/drafts` | `drafts:write`: hand in a round as a draft (fields below); `POST /api/drafts` (before 0.4.0) still works |
+| `GET /api/v1/drafts` | `drafts:write`: this token's drafts still waiting (at most 20) |
+| `GET /api/v1/drafts/{id}` | `drafts:write`: one of this token's rounds in any state (published: its links) |
+| `PUT /api/v1/drafts/{id}` | `drafts:write`: replace its note and items (the same body), while it is a draft |
+| `DELETE /api/v1/drafts/{id}` | `drafts:write`: discard it, while it is a draft |
+
+Reads show what the site shows: published rounds only, never a draft or who published. Times are
+RFC 3339 UTC.
+
+A draft is `{"note", "note_en", "items": [...]}`. Fields per item: `app` (a slug that groups the
+history), `name`, `component` (a part of a multi-part app), `family` (`bolha`, `gcn`, `both`),
+`from`, `to`, `level` (`patch`, `minor`, `major`, `rebuild`; computed from the versions when left
+out), `security`, `note`, `note_en`, `url` (the host, without `https://`; on `UPDATES_LINK_DOMAINS` when set),
+`upstream` (https). The answer (201) has the round's `id`, its draft page (`url`) and the
+`preview` of the post, with `chars` and `max`.
+
+### Errors
+
+Errors come as `{"error": "code", "message": "..."}` (goweb's standard body; programs read
+`error`, the message is for people), plus `fields` when a body fails validation. Every successful
+answer carries `version`; error bodies don't. An unknown path under `/api/` answers a JSON 404
+(405 for a wrong method).
+
+| Status | Code | |
+|---|---|---|
+| 400 | `bad_json`, `bad_parameter` | Body not one JSON object (unknown fields included), or a query parameter out of range |
+| 401 | `unauthorized` | No token, a bad, revoked or expired one, or a browser session |
+| 403 | `forbidden` | The token lacks `drafts:write` |
+| 404 | `not_found` | No such published round or app, or a round this token did not create |
+| 405 | `method_not_allowed` | The path exists with another method |
+| 409 | `not_a_draft` | The round is no longer a draft (`status` says what it is) |
+| 422 | `invalid`, `too_long` | A field is wrong (`fields`, `item` counts from 0; a `url` off `UPDATES_LINK_DOMAINS` is `invalid`), or the post would pass `UPDATES_MAX_CHARS` (`chars`, `max`) |
+| 429 | `too_many_drafts`, `too_many_rounds`, `too_many_attempts` | 20 drafts already waiting for this token, the day's round ids used up, or repeated bad tokens from one address |
+| 500 | `internal` | Logged by registra; the answer carries no detail |
+| 503 | | `/api/v1/health` with a check down |
+
+### Examples
+
+```sh
+API=https://registra.example.org/api/v1
+TOKEN=updates_...           # from registra token add, kept in your vault
+
+curl -s "$API/rounds?filter=sec&limit=5"
+curl -s "$API/apps/forgejo"
+curl -s "$API/search?q=forgejo&security=true"
+
+# hand in a round as a draft; a person publishes it on the site
+curl -s -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' "$API/drafts" \
+  -d '{"items":[{"app":"forgejo","name":"Forgejo","family":"bolha","from":"13.0.1","to":"13.0.2",
+       "security":true,"note":"Fixes a flaw in the web UI.",
+       "upstream":"https://codeberg.org/forgejo/forgejo/releases/tag/v13.0.2"}]}'
+
+# what became of it: draft, published (with public_url), discarded or retracted
+curl -s -H "Authorization: Bearer $TOKEN" "$API/drafts/2026-12-20-01"
+
+# discard it while it is a draft
+curl -s -X DELETE -H "Authorization: Bearer $TOKEN" "$API/drafts/2026-12-20-01"
+```
+
+## Commands
+
+The binary also runs one-off commands, with the same settings (`docker compose exec registra
+/registra <command>`):
+
+| Command | Does |
+|---|---|
+| `token add <name> [--days N]`, `token list`, `token revoke <id>` | draft tokens ([API](#getting-a-token)) |
+| `import-mastodon [-dry-run] [-accounts a,b]` | imports the "Updates" posts already on Mastodon into rounds (the house format only; posts nothing). `-accounts` defaults to bolha's (`updates,atualizacoes`): set yours |
+| `security <round-id> <app> on\|off` | corrects the security mark of a published item |
+| `import-sqlite <updates.db>` | copies a SQLite database into an empty PostgreSQL one (`UPDATES_DB`), once |
+| `report-all` | queues every published round for the central platform (the first time, or after it lost them) |
+
+## Architecture
+
+**Why it exists.** The @atualizacoes posts are the log people follow, but a post cannot be
+filtered, holds no structure (security fix? which app? since when?) and its format depended on
+whoever wrote it. Here the data is structured and the post is generated from it.
+
+**How it works.**
+
+1. At the end of an upgrade, the agent sends the round to `POST /api/v1/drafts` with a draft
+   token. It is checked and stored as a draft ([decision 0003](docs/decisions/0003-draft-tokens-and-publishing.md)).
+2. An editor opens `/drafts/<id>`, edits if needed, and publishes. The round is locked, read
+   again, compared with the preview's hash and posted with the round id as idempotency key. If
+   the answer is lost, the round stays locked and the retry looks for its link on the account
+   before posting.
+3. The public pages and feeds read only published rounds from the database, PostgreSQL or
+   SQLite ([decisions 0002](docs/decisions/0002-sqlite-rounds.md) and
+   [0006](docs/decisions/0006-postgresql.md)).
+
+Sign-in, CSRF and the tokens come from the `goweb` module; the look from `open/gcn/ui`.
 
 ## Testing and security
 
@@ -104,7 +372,7 @@ and timelines):
 
 - the post's text equals the three posts published on 2026-11-22, byte for byte;
 - validation of everything a post carries (mentions, hashtags, Markdown, numbered lists,
-  lookalike letters, line breaks, versions, hosts outside the house, https links, the vaults'
+  lookalike letters, line breaks, versions, hosts outside `UPDATES_LINK_DOMAINS`, https links, the vaults'
   rule, limits), and the cap of open drafts per token;
 - drafts, interrupted posts, discarded and retracted rounds never appear on a public page or feed;
 - retracting: CSRF and confirmation required, viewers and drafts refused; the post is deleted
@@ -133,88 +401,23 @@ link match by prefix), all fixed with tests. No pentest (layer 3) yet.
 **Reporting a vulnerability.** Write to contato@gutocarvalho.net. Please don't open a public
 issue for it.
 
-## Architecture
-
-**Why it exists.** The @atualizacoes posts are the log people follow, but a post cannot be
-filtered, holds no structure (security fix? which app? since when?) and its format depended on
-whoever wrote it. Here the data is structured and the post is generated from it.
-
-**How it works.**
-
-1. At the end of an upgrade, the agent sends the round to `POST /api/v1/drafts` with a draft
-   token. It is checked and stored as a draft ([decision 0003](docs/decisions/0003-draft-tokens-and-publishing.md)).
-2. An editor opens `/drafts/<id>`, edits if needed, and publishes. The round is locked, read
-   again, compared with the preview's hash and posted with the round id as idempotency key. If
-   the answer is lost, the round stays locked and the retry looks for its link on the account
-   before posting.
-3. The public pages and feeds read only published rounds from the database, PostgreSQL or
-   SQLite ([decisions 0002](docs/decisions/0002-sqlite-rounds.md) and
-   [0006](docs/decisions/0006-postgresql.md)).
-
-Sign-in, CSRF and the tokens come from the `goweb` module; the look from `open/gcn/ui`.
-
-## Install
-
-### Docker image
-
-Public: pulling needs no account. The image is
-[`registry.gutocarvalho.net/images/registra`](https://gitlab.gutocarvalho.net/images/registra/container_registry).
-Each build is tagged `X.Y.Z-BUILD` (immutable: pin this one), `X.Y.Z` and `latest`; the
-versions are in the [CHANGELOG](CHANGELOG.md).
+## Development
 
 ```sh
-docker pull registry.gutocarvalho.net/images/registra:latest
+go test -p 1 ./...                                                  # SQLite
+GOWEB_TEST_BACKEND=postgres GOWEB_TEST_POSTGRES='postgres://postgres@127.0.0.1:5432/postgres?sslmode=disable' go test -p 1 ./...
 ```
 
-```sh
-cp .env.example .env    # fill in the secret, the Mastodon app and (later) the account token
-docker compose up -d
-docker exec -it registra /registra token add claude --days 365
-docker exec -it registra /registra import-mastodon -dry-run   # then without -dry-run
-docker exec -it registra /registra security <round-id> <app> on   # an imported fix that did not say so
-docker exec -it registra /registra import-sqlite /data/updates.db  # once, from SQLite into an empty PostgreSQL
-```
-
-It listens on 127.0.0.1:8080; put it behind your reverse proxy with HTTPS. The rounds live in
-PostgreSQL (`UPDATES_DB`) or in a SQLite file; the draft tokens in `UPDATES_DATA_DIR` (`/data` in
-the image).
-
-**Settings.** The global settings go in `registra.yaml`
-([example](examples/registra.yaml), [decision 0007](docs/decisions/0007-yaml-settings.md)), named
-by `UPDATES_CONFIG`; each key stands for one variable below and wins over it. Secrets and where the
-process runs stay in the environment. The file is read again every 30 s: the posting settings
-change at once, the others on restart (`GET /api/v1/config` lists them); a file that does not load
-is refused and the last good one stays. Without the file the variables do it all:
-
-| Variable | Default | Meaning |
-|---|---|---|
-| `UPDATES_CONFIG` | | the path of `registra.yaml` (mount its directory: the file is replaced, not edited) |
-| `UPDATES_LISTEN` | `:8080` | address to listen on; the healthcheck follows it |
-| `UPDATES_LANG` | `pt` | language when the browser asks for neither pt nor en; the feeds' language |
-| `UPDATES_FAMILY` | `bolha` | the look: `bolha` (yellow) or `gcn` (red) |
-| `UPDATES_DATA_DIR` | `data` | the draft tokens, and the SQLite file when `UPDATES_DB` is not set |
-| `UPDATES_DB` | `<UPDATES_DATA_DIR>/updates.db` | the database: a `postgres://` DSN or a SQLite file |
-| `UPDATES_BASE_URL`, `UPDATES_SECRET` | | sign-in (goweb): public URL, 32+ character secret |
-| `UPDATES_INSTANCE`, `UPDATES_CLIENT_ID`, `UPDATES_CLIENT_SECRET`, `UPDATES_ROLES` | | the Mastodon app for sign-in and the roles that sign in |
-| `UPDATES_MASTODON_INSTANCE` | `https://bolha.us` | where the official account lives |
-| `UPDATES_MASTODON_TOKEN` | | the official account's token; empty = posting off |
-| `UPDATES_POST_VISIBILITY` | `public` | `public`, `unlisted`, `private` or `direct` |
-| `UPDATES_FEED_ID_BASE` | | base of the feed entry ids, when it must stay on an older domain (here `https://updates.bolha.io`) |
-| `UPDATES_POST_TAGS` | | hashtags that close every post, such as `#bolhaverso`; empty = none |
-| `UPDATES_MAX_CHARS` | `2400` | the instance's post limit |
-| `UPDATES_TRUSTED_PROXIES` | empty | whose `X-Forwarded-For` the draft API's failure limit believes: the address the edge connects from, as the container sees it (without it every caller behind the proxy shares one address) |
+CI runs both. [`AGENTS.md`](AGENTS.md) is the guide for changing registra, by hand or with a
+coding agent: the commands, a map of the code and the rules a change must keep, with the tests
+that guard each one; [docs/decisions/](docs/decisions/) says why the expensive choices were made.
 
 ## Versions
 
-`VERSION` holds `X.Y.Z`; CI adds the pipeline number (`X.Y.Z-BUILD`), shown in the footer and
-in `/release-notes.json`. Images: `registry.gutocarvalho.net/images/registra:X.Y.Z-BUILD`
-(immutable, the one to deploy), `X.Y.Z` and `latest`. What changed: [CHANGELOG.md](CHANGELOG.md),
-also at `/release-notes`.
-
-## Development
-
-See [AGENTS.md](AGENTS.md) for the commands, the map of the code and the rules a change must keep,
-and [docs/decisions/](docs/decisions/) for why the expensive choices were made.
+`X.Y.Z-BUILD`: `X.Y.Z` in `VERSION`, `BUILD` the pipeline number, shown in the footer and in
+`/release-notes.json`. The image is `registry.gutocarvalho.net/images/registra:X.Y.Z-BUILD`
+(public; also tagged `X.Y.Z` and `latest`); pin the `X.Y.Z-BUILD` tag in production. What changed
+in each one: [CHANGELOG](CHANGELOG.md), also at `/release-notes`.
 
 ## License
 

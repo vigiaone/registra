@@ -12,6 +12,7 @@ base_url: https://registra.bolha.io
 lang: en
 family: gcn
 feed_id_base: https://updates.bolha.io
+link_domains: [bolha.us, gcn.sh]
 sign_in:
   instance: https://bolha.us
   roles: [Fundador=admin, Magos=editor, Sábios, Protetores]
@@ -29,19 +30,21 @@ func TestConfigFileParse(t *testing.T) {
 	}
 	want := map[string]string{"UPDATES_LANG": "en", "UPDATES_FAMILY": "gcn", "UPDATES_ROLES": "Fundador=admin,Magos=editor,Sábios,Protetores",
 		"UPDATES_POST_TAGS": "#bolhaverso #fediverso", "UPDATES_MAX_CHARS": "500", "UPDATES_POST_VISIBILITY": "unlisted",
-		"UPDATES_BASE_URL": "https://registra.bolha.io", "UPDATES_INSTANCE": "https://bolha.us"}
+		"UPDATES_BASE_URL": "https://registra.bolha.io", "UPDATES_INSTANCE": "https://bolha.us",
+		"UPDATES_LINK_DOMAINS": "bolha.us,gcn.sh"}
 	for k, v := range want {
 		if f[k] != v {
 			t.Errorf("%s = %q, want %q", k, f[k], v)
 		}
 	}
-	if len(f.keys()) != 10 {
+	if len(f.keys()) != 11 {
 		t.Errorf("keys: %v", f.keys())
 	}
 	// the file wins over the environment, the environment fills the rest
 	env := map[string]string{"UPDATES_LANG": "pt", "UPDATES_LISTEN": ":9000", "UPDATES_MASTODON_TOKEN": "tok"}
 	c, err := loadConfigFrom(f.over(func(k string) string { return env[k] }), false)
-	if err != nil || c.lang != "en" || c.listen != ":9000" || c.token != "tok" || c.maxChars != 500 || c.tags != "#bolhaverso #fediverso" {
+	if err != nil || c.lang != "en" || c.listen != ":9000" || c.token != "tok" || c.maxChars != 500 || c.tags != "#bolhaverso #fediverso" ||
+		strings.Join(c.links, ",") != "bolha.us,gcn.sh" {
 		t.Errorf("over: %+v %v", c, err)
 	}
 	// empty file: nothing set
@@ -62,6 +65,8 @@ func TestConfigFileParse(t *testing.T) {
 		"sign_in:\n  roles: [A=boss]":      "sign_in.roles",      //
 		"sign_in:\n  instance: http://x":   "sign_in.instance",   //
 		"base_url: ftp://x":                "base_url",           //
+		"link_domains: ['a.org, b.org']":   "link_domains",       //
+		"link_domains: [https://a.org]":    "link_domains",       //
 		"lang: '  '":                       "lang: empty",        //
 		"lang: pt\n---\nlang: en":          "more than one",      //
 	} {

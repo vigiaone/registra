@@ -1,3 +1,5 @@
 .env
 /updates
 .claude/worktrees/
+/data/
+registra.env

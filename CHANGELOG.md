@@ -3,6 +3,21 @@
 All notable changes to updates. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/updates:<version>-<build>`.
 
+## 0.10.0 — 2026-12-20
+
+### Added
+- **`UPDATES_LINK_DOMAINS`** (`link_domains` in `registra.yaml`): the domains an item's address
+  may be on, each with its subdomains. Left out, any host name is accepted (never an IP
+  address), so registra installs on any instance. Before, the list of the house's domains was
+  fixed in the code: to keep refusing other addresses, set it.
+
+### Changed
+- `UPDATES_MASTODON_INSTANCE` has no default any more (it was `https://bolha.us`): set it when
+  posting is on (`UPDATES_MASTODON_TOKEN`) or for `import-mastodon`; without it they stop with an
+  error that says so.
+- The README walks through installing it elsewhere: a `docker-compose.yml` with PostgreSQL, the
+  Mastodon app and accounts, the tokens, and the API.
+
 ## 0.9.1 — 2026-12-20
 
 ### Changed

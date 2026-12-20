@@ -347,6 +347,7 @@ paths:
                       lang: {type: string, enum: [pt, en]}
                       family: {type: string, enum: [bolha, gcn]}
                       feed_id_base: {type: string}
+                      link_domains: {type: array, items: {type: string}, description: "The domains an item's address may be on (a domain allows its subdomains); empty, any public host name."}
                       sign_in:
                         type: object
                         properties:

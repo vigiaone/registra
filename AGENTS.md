@@ -13,7 +13,7 @@ docker build --build-arg BUILD=local -t registra:local .
 ```
 
 Run it: `go run .` and open http://127.0.0.1:8080. Settings are UPDATES_* variables
-(`.env.example`).
+(`registra.env.example`).
 
 ## Map
 
@@ -45,7 +45,8 @@ Run it: `go run .` and open http://127.0.0.1:8080. Settings are UPDATES_* variab
 | `VISUAL.md` | the visual standard (copy from open/gcn/ui) |
 | `*_test.go`, `testdata/` | tests; the 35 real posts and the three published on 2026-11-22 (golden) |
 | `.gitlab-ci.yml` | shared security stage + test job + image build on `main` |
-| `Dockerfile`, `docker-compose.yml`, `.env.example` | how it runs |
+| `Dockerfile`, `.dockerignore` | the image (distroless nonroot, static binary) |
+| `docker-compose.yml`, `.env.example`, `registra.env.example`, `contrib/initdb/` | the install in the README: registra + PostgreSQL (database and role made on first boot); `.env` is compose's (passwords, image, port), `registra.env` the app's |
 | `docs/decisions/` | one short file per decision that is expensive to change (data model, sign-in, grants, storage) |
 
 ## Rules a change must keep

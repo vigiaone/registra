@@ -9,6 +9,9 @@ base_url: https://registra.bolha.io      # UPDATES_BASE_URL: the public URL
 lang: pt                                 # UPDATES_LANG: pt or en
 family: bolha                            # UPDATES_FAMILY: bolha (yellow) or gcn (red)
 feed_id_base: https://updates.bolha.io   # UPDATES_FEED_ID_BASE: only after a domain change
+# UPDATES_LINK_DOMAINS: the only domains an item's address may be on (each allows its
+# subdomains); left out, any host name (never an IP address)
+link_domains: [bolha.us, bolha.io, bolha.in, gutocarvalho.net, gcn.sh]
 
 sign_in:
   instance: https://bolha.us             # UPDATES_INSTANCE: where people sign in

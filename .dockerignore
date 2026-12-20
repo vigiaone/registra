@@ -1,0 +1,5 @@
+# Keep data and secrets out of the build context (./data/postgres is not even readable).
+.git
+data
+.env
+registra.env

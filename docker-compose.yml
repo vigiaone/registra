@@ -1,16 +1,58 @@
-# Put it behind your usual reverse proxy. Settings go in .env (see .env.example).
+# registra with what it needs on one host: PostgreSQL for the rounds and a volume for the draft
+# tokens. There is no worker: the server does everything. Step by step: README > Install.
+#
+#   cp .env.example .env                  # database passwords, image, port (this file reads it)
+#   cp registra.env.example registra.env  # the app's settings: URL, secret, Mastodon
+#   docker compose up -d
+#
+# Put it behind your HTTPS reverse proxy on 127.0.0.1:8080 (the sign-in cookie needs HTTPS).
+# Postgres creates the database and its role on first boot only (an empty ./data/postgres).
 services:
   registra:
-    build: .
-    image: registra:local
-    container_name: registra
+    image: ${REGISTRA_IMAGE:-registry.gutocarvalho.net/images/registra:latest}
+    # build: .              # to build from this checkout instead of pulling the image
     restart: unless-stopped
-    env_file: .env
+    env_file: registra.env
+    environment:
+      # built from .env, so the password lives in one place
+      UPDATES_DB: postgres://registra:${REGISTRA_DB_PASSWORD:?set REGISTRA_DB_PASSWORD in .env}@postgres:5432/registra?sslmode=disable
+      UPDATES_DATA_DIR: /data
+    volumes:
+      - ./data/registra:/data   # the draft tokens
+      # registra.yaml (optional): mount its directory and set UPDATES_CONFIG=/config/registra.yaml
+      # - ./config:/config:ro
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     mem_limit: 128m
-    volumes:
-      - ./data:/data   # chown 65532:65532 ./data first
     ports:
-      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:${REGISTRA_PORT:-8080}:8080"
+    depends_on:
+      registra-data: {condition: service_completed_successfully}
+      postgres: {condition: service_healthy}
+
+  # gives ./data/registra to the user the image runs as (nonroot, 65532), once per start
+  registra-data:
+    image: busybox:1.37
+    command: ["chown", "65532:65532", "/data"]
+    volumes:
+      - ./data/registra:/data
+    restart: "no"
+
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      # read by contrib/initdb to create the role and the database
+      REGISTRA_DB_PASSWORD: ${REGISTRA_DB_PASSWORD}
+    volumes:
+      - ./data/postgres:/var/lib/postgresql/data
+      - ./contrib/initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    mem_limit: 256m

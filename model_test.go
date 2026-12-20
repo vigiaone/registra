@@ -72,7 +72,19 @@ func valid() Round {
 }
 
 // Everything that goes into a post on the official account is checked.
+// houseDomains are bolha's (its UPDATES_LINK_DOMAINS), for the tests that refuse a foreign host.
+var houseDomains = []string{"bolha.us", "bolha.io", "bolha.in", "bolha.review", "gutocarvalho.net", "gcn.sh", "jornalismo.social"}
+
+// withLinkDomains sets UPDATES_LINK_DOMAINS for one test.
+func withLinkDomains(t *testing.T, d []string) {
+	t.Helper()
+	old := linkDomains
+	linkDomains = d
+	t.Cleanup(func() { linkDomains = old })
+}
+
 func TestValidate(t *testing.T) {
+	withLinkDomains(t, houseDomains)
 	r := valid()
 	if errs := validate(&r); len(errs) > 0 {
 		t.Fatalf("valid round refused: %+v", errs)
@@ -226,14 +238,49 @@ func TestParsePosts(t *testing.T) {
 	}
 }
 
-func TestHouseHostAndLinkMatch(t *testing.T) {
+func TestLinkDomains(t *testing.T) {
+	// the default (empty): any host name, never an IP address
+	withLinkDomains(t, nil)
+	for host, want := range map[string]bool{"x.example.org": true, "spdf.bolha.in": true, "example.net/docs": true,
+		"10.0.0.1": false, "203.0.113.7/admin": false} {
+		if linkHost(host) != want {
+			t.Errorf("default: linkHost(%q) != %v", host, want)
+		}
+	}
+	r := valid()
+	r.Items[0].URL = "app.example.org"
+	if errs := validate(&r); len(errs) > 0 {
+		t.Errorf("default: a domain outside the house refused: %+v", errs)
+	}
+	// a list: those domains and their subdomains, nothing else
+	withLinkDomains(t, houseDomains)
 	for host, want := range map[string]bool{"spdf.bolha.in": true, "bolha.review": true, "mcp.bolha.io/drawio/mcp": true,
 		"memos.gutocarvalho.net": true, "gcn.sh": true, "elk.jornalismo.social": true, "evil.example": false,
 		"bolha.us.evil.example": false, "notgcn.sh": false, "bolha.xyz": false, "x.bolha.example": false} {
-		if houseHost(host) != want {
-			t.Errorf("houseHost(%q) != %v", host, want)
+		if linkHost(host) != want {
+			t.Errorf("list: linkHost(%q) != %v", host, want)
 		}
 	}
+	r = valid()
+	r.Items[0].URL = "app.example.org"
+	if errs := validate(&r); len(errs) != 1 || errs[0].Field != "url" || errs[0].Code != "invalid" {
+		t.Errorf("list: a domain outside it accepted: %+v", errs)
+	}
+	// the variable
+	if d, err := parseLinkDomains(" Example.org, .example.net  example.com "); err != nil || strings.Join(d, ",") != "example.org,example.net,example.com" {
+		t.Errorf("parse: %v %v", d, err)
+	}
+	if d, err := parseLinkDomains(""); err != nil || d != nil {
+		t.Errorf("parse empty: %v %v", d, err)
+	}
+	for _, bad := range []string{"https://example.org", "example.org/x", "exa mple", "localhost", "*.example.org"} {
+		if _, err := parseLinkDomains(bad); err == nil {
+			t.Errorf("parse: %q accepted", bad)
+		}
+	}
+}
+
+func TestLinkMatch(t *testing.T) {
 	link := "https://updates.bolha.io/r/2026-11-22-10"
 	if containsLink(`<a href="https://updates.bolha.io/r/2026-11-22-100">`, link) || !containsLink(`<a href="`+link+`">`, link) || !containsLink(link, link) {
 		t.Error("containsLink")

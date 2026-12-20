@@ -51,10 +51,11 @@ type config struct {
 	instance   string         // the Mastodon instance of the official account
 	token      string         // the official account's token; empty = posting off
 	visibility string
-	feedIDBase string // base of the feed entry ids; kept on the first domain so readers see no repeats
-	tags       string // hashtags that close every post, space separated; empty = none
-	roles      string // UPDATES_ROLES as given (shown by /api/v1/config)
-	signIn     string // UPDATES_INSTANCE (shown by /api/v1/config)
+	feedIDBase string   // base of the feed entry ids; kept on the first domain so readers see no repeats
+	tags       string   // hashtags that close every post, space separated; empty = none
+	links      []string // UPDATES_LINK_DOMAINS: the domains an item's address may be on; empty = any
+	roles      string   // UPDATES_ROLES as given (shown by /api/v1/config)
+	signIn     string   // UPDATES_INSTANCE (shown by /api/v1/config)
 	auth       auth.Config
 	// central: reporting to a central platform (vigia_central in registra.yaml, or
 	// UPDATES_VIGIA_CENTRAL_URL and UPDATES_VIGIA_CENTRAL_TOKEN_ENV); off when the URL is empty
@@ -100,7 +101,7 @@ func loadConfigFrom(get func(string) string, withAuth bool) (config, error) {
 		family:     env("UPDATES_FAMILY", "bolha"),
 		dataDir:    env("UPDATES_DATA_DIR", "data"),
 		baseURL:    strings.TrimRight(env("UPDATES_BASE_URL", ""), "/"),
-		instance:   strings.TrimRight(env("UPDATES_MASTODON_INSTANCE", "https://bolha.us"), "/"),
+		instance:   strings.TrimRight(get("UPDATES_MASTODON_INSTANCE"), "/"),
 		token:      strings.TrimSpace(get("UPDATES_MASTODON_TOKEN")),
 		visibility: env("UPDATES_POST_VISIBILITY", "public"),
 	}
@@ -121,8 +122,14 @@ func loadConfigFrom(get func(string) string, withAuth bool) (config, error) {
 	if _, ok := translations[c.lang]; !ok {
 		return c, fmt.Errorf("UPDATES_LANG must be pt or en, got %q", c.lang)
 	}
-	if !strings.HasPrefix(c.instance, "https://") {
+	if c.instance != "" && !strings.HasPrefix(c.instance, "https://") {
 		return c, fmt.Errorf("UPDATES_MASTODON_INSTANCE must be an https URL, got %q", c.instance)
+	}
+	if c.token != "" && c.instance == "" {
+		return c, fmt.Errorf("UPDATES_MASTODON_INSTANCE is required with UPDATES_MASTODON_TOKEN: the https URL of the posting account's instance")
+	}
+	if c.links, err = parseLinkDomains(get("UPDATES_LINK_DOMAINS")); err != nil {
+		return c, err
 	}
 	switch c.visibility {
 	case "public", "unlisted", "private", "direct":
@@ -288,6 +295,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	linkDomains = cfg.links // read by validate; set once, before serving (a change waits for a restart)
 	tmpl, err := parseTemplates()
 	if err != nil {
 		log.Fatal(err)
@@ -370,6 +378,9 @@ func runCommand(args []string, out io.Writer) error {
 		dbPath := fs.String("db", cfg.db, "the database: a postgres:// DSN or a SQLite file")
 		if err := fs.Parse(args[1:]); err != nil {
 			return err
+		}
+		if cfg.instance == "" {
+			return fmt.Errorf("import-mastodon: set UPDATES_MASTODON_INSTANCE, the instance the accounts are on")
 		}
 		st, err := openStore(*dbPath)
 		if err != nil {

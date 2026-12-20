@@ -28,7 +28,9 @@ when there is no `Authorization` header, without a CSRF check.
   looks for the round's link among the account's latest posts.
 - Everything that goes into the post is validated: single-line fields, Latin letters and a few
   marks for names (no `@`, `#`, Markdown or a numbered-list start), versions by pattern, hosts
-  only of the house (the listed bolha.* domains, gutocarvalho.net, gcn.sh, jornalismo.social, carvalho.life), https
+  only on the installation's domains (`UPDATES_LINK_DOMAINS` since 0.10.0, never an IP address;
+  before it, a fixed list of the house's: bolha.*, gutocarvalho.net, gcn.sh, jornalismo.social,
+  carvalho.life), https
   for upstream links, and the vaults never get an address.
 - A draft token may have at most 20 drafts waiting (a leaked token fills the list, no more).
 - With no `UPDATES_MASTODON_TOKEN`, posting is off and only "site only" publishes.

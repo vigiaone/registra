@@ -1,6 +1,8 @@
 package main
 
 import (
+	"fmt"
+	"net/netip"
 	"net/url"
 	"regexp"
 	"strconv"
@@ -182,7 +184,7 @@ func validate(r *Round) []FieldError {
 			}
 		}
 		if it.URL != "" {
-			if len(it.URL) > maxURL || !reHost.MatchString(it.URL) || !houseHost(it.URL) {
+			if len(it.URL) > maxURL || !reHost.MatchString(it.URL) || !linkHost(it.URL) {
 				add(i, "url", "invalid")
 			} else if isCofre(it.Name) {
 				add(i, "url", "cofre_url") // the vaults never get a link or a domain in a post
@@ -195,24 +197,40 @@ func validate(r *Round) []FieldError {
 	return errs
 }
 
-// houseDomains: the only addresses a post may show. A post on the official account never
-// points somewhere else, even if an agent proposes it. Add a domain here when the house
-// gets a new one.
-var houseDomains = []string{
-	"bolha.us", "bolha.io", "bolha.in", "bolha.tools", "bolha.blog", "bolha.chat", "bolha.dev",
-	"bolha.forum", "bolha.network", "bolha.photos", "bolha.review", "bolha.studio", "bolha.tube",
-	"bolha.video", "bolha.stream", "bolha.im",
-	"gutocarvalho.net", "gcn.sh", "jornalismo.social", "carvalho.life",
-}
+// linkDomains: the only addresses a post may show (UPDATES_LINK_DOMAINS, set once at start,
+// before serving). A domain also allows its subdomains. A post on the official account never
+// points somewhere else, even if an agent proposes it. Empty: any public host name (never an
+// IP address).
+var linkDomains []string
 
-func houseHost(hostPath string) bool {
+func linkHost(hostPath string) bool {
 	host := strings.SplitN(hostPath, "/", 2)[0]
-	for _, d := range houseDomains {
+	if _, err := netip.ParseAddr(host); err == nil {
+		return false
+	}
+	if len(linkDomains) == 0 {
+		return true
+	}
+	for _, d := range linkDomains {
 		if host == d || strings.HasSuffix(host, "."+d) {
 			return true
 		}
 	}
 	return false
+}
+
+// parseLinkDomains reads UPDATES_LINK_DOMAINS: domains separated by commas or spaces, such as
+// "example.org, example.net". Empty: any host.
+func parseLinkDomains(v string) ([]string, error) {
+	var out []string
+	for _, d := range strings.FieldsFunc(strings.ToLower(v), func(r rune) bool { return r == ',' || r == ' ' }) {
+		d = strings.TrimPrefix(strings.TrimSpace(d), ".")
+		if !reHost.MatchString(d) || strings.Contains(d, "/") {
+			return nil, fmt.Errorf("UPDATES_LINK_DOMAINS must be domains like example.org, separated by commas, got %q", d)
+		}
+		out = append(out, d)
+	}
+	return out, nil
 }
 
 func isCofre(name string) bool {

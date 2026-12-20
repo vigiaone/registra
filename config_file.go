@@ -27,6 +27,7 @@ import (
 //	lang: pt
 //	family: bolha
 //	feed_id_base: https://updates.bolha.io
+//	link_domains: [bolha.us, bolha.io]  # the domains an item's address may be on; left out = any
 //	sign_in:
 //	  instance: https://bolha.us
 //	  roles: [Fundador=admin, Magos=editor, Sábios, Protetores]
@@ -45,12 +46,13 @@ import (
 // restart with a broken file still starts).
 
 type fileConfig struct {
-	BaseURL    *string      `yaml:"base_url"`
-	Lang       *string      `yaml:"lang"`
-	Family     *string      `yaml:"family"`
-	FeedIDBase *string      `yaml:"feed_id_base"`
-	SignIn     *fileSignIn  `yaml:"sign_in"`
-	Posting    *filePosting `yaml:"posting"`
+	BaseURL     *string      `yaml:"base_url"`
+	Lang        *string      `yaml:"lang"`
+	Family      *string      `yaml:"family"`
+	FeedIDBase  *string      `yaml:"feed_id_base"`
+	LinkDomains []string     `yaml:"link_domains"`
+	SignIn      *fileSignIn  `yaml:"sign_in"`
+	Posting     *filePosting `yaml:"posting"`
 	// vigia_central: reporting to a central platform (goweb/report)
 	VigiaCentral *report.Settings `yaml:"vigia_central"`
 }
@@ -73,6 +75,7 @@ var fileKeys = []struct{ key, env string }{
 	{"lang", "UPDATES_LANG"},
 	{"family", "UPDATES_FAMILY"},
 	{"feed_id_base", "UPDATES_FEED_ID_BASE"},
+	{"link_domains", "UPDATES_LINK_DOMAINS"},
 	{"sign_in.instance", "UPDATES_INSTANCE"},
 	{"sign_in.roles", "UPDATES_ROLES"},
 	{"posting.instance", "UPDATES_MASTODON_INSTANCE"},
@@ -130,6 +133,15 @@ func parseConfigFile(data []byte) (fileSettings, error) {
 	}
 	errs := []error{str("UPDATES_BASE_URL", fc.BaseURL), str("UPDATES_LANG", fc.Lang),
 		str("UPDATES_FAMILY", fc.Family), str("UPDATES_FEED_ID_BASE", fc.FeedIDBase)}
+	if fc.LinkDomains != nil {
+		for _, d := range fc.LinkDomains {
+			if strings.ContainsAny(d, " ,") || strings.TrimSpace(d) == "" {
+				errs = append(errs, fmt.Errorf("link_domains: one domain per entry"))
+				break
+			}
+		}
+		f["UPDATES_LINK_DOMAINS"] = strings.Join(fc.LinkDomains, ",")
+	}
 	if fc.SignIn != nil {
 		errs = append(errs, str("UPDATES_INSTANCE", fc.SignIn.Instance))
 		if fc.SignIn.Roles != nil {
@@ -311,7 +323,9 @@ type apiSettings struct {
 	Lang       string `json:"lang"`
 	Family     string `json:"family"`
 	FeedIDBase string `json:"feed_id_base,omitempty"`
-	SignIn     struct {
+	// LinkDomains: the domains an item's address may be on; empty = any public host
+	LinkDomains []string `json:"link_domains"`
+	SignIn      struct {
 		Instance string   `json:"instance"`
 		Roles    []string `json:"roles"`
 	} `json:"sign_in"`
@@ -330,6 +344,10 @@ func (s *server) apiConfig(w http.ResponseWriter, _ *http.Request) {
 	var st apiSettings
 	st.BaseURL, st.Lang, st.Family, st.FeedIDBase = s.cfg.baseURL, s.cfg.lang, s.cfg.family, s.cfg.feedIDBase
 	st.SignIn.Instance = s.cfg.signIn
+	st.LinkDomains = s.cfg.links
+	if st.LinkDomains == nil {
+		st.LinkDomains = []string{}
+	}
 	st.SignIn.Roles = []string{}
 	for r := range strings.SplitSeq(s.cfg.roles, ",") {
 		if r = strings.TrimSpace(r); r != "" {
