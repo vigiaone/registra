@@ -1028,3 +1028,24 @@ func TestFormBodyLimit(t *testing.T) {
 		t.Fatalf("discard: %d", w.Code)
 	}
 }
+
+// TestFamily: the look follows UPDATES_FAMILY (VISUAL.md): the accent and the "part of" link;
+// any other family is refused, in the environment and in registra.yaml.
+func TestFamily(t *testing.T) {
+	for fam, link := range map[string]string{"bolha": "https://bolha.io", "gcn": "https://gutocarvalho.net"} {
+		f := newFixture(t, false)
+		f.s.cfg.family = fam
+		body := f.get("/").Body.String()
+		for _, want := range []string{`data-family="` + fam + `"`, `href="` + link + `"`} {
+			if !strings.Contains(body, want) {
+				t.Errorf("%s: page lacks %q", fam, want)
+			}
+		}
+	}
+	if _, err := loadConfigFrom(func(k string) string { return map[string]string{"UPDATES_FAMILY": "blue"}[k] }, false); err == nil {
+		t.Error("UPDATES_FAMILY=blue accepted")
+	}
+	if _, err := parseConfigFile([]byte("family: blue\n")); err == nil {
+		t.Error("family: blue accepted in registra.yaml")
+	}
+}
