@@ -156,9 +156,24 @@ func loadConfigFrom(get func(string) string, withAuth bool) (config, error) {
 		if c.auth, err = auth.FromEnv("UPDATES", get, c.dataDir); err != nil {
 			return c, err
 		}
+		if err := noLocalAccounts(c.auth); err != nil {
+			return c, err
+		}
 		c.baseURL = c.auth.BaseURL
 	}
 	return c, nil
+}
+
+// noLocalAccounts refuses goweb's local accounts (UPDATES_AUTH=local, or a local provider in
+// UPDATES_AUTH_CONFIG). registra signs people in through Mastodon or OIDC only: it has no
+// command to create local users, and nothing would end an account's tokens with it.
+func noLocalAccounts(c auth.Config) error {
+	for _, p := range append([]auth.Provider{c.Provider}, c.Providers...) {
+		if _, ok := p.(*auth.Local); ok {
+			return fmt.Errorf("UPDATES_AUTH, UPDATES_AUTH_CONFIG: local accounts are not supported here; sign in with mastodon or oidc")
+		}
+	}
+	return nil
 }
 
 // hashtag is one Mastodon hashtag: # and then letters, digits or _.
