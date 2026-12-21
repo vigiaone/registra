@@ -5,6 +5,21 @@ published as `registry.gutocarvalho.net/images/updates:<version>-<build>`.
 
 
 
+## 0.11.2 — 2026-12-21
+
+### Fixed
+- The server refuses to start with goweb's local accounts (`UPDATES_AUTH=local`, or a `local`
+  provider in `UPDATES_AUTH_CONFIG`) and says so: registra has no way to create those accounts
+  or end their tokens. Sign-in through Mastodon and OIDC is unchanged.
+- Every draft form (create, save, publish, discard, retract) has its size capped before the
+  sign-in's form check reads it; discarding a draft had no cap of its own.
+- `registra security` prints its usage with the app's name.
+
+### Changed
+- The example settings file is now `config.example.yaml` (it was `examples/registra.yaml`);
+  copy it to `registra.yaml`. A test checks it, and it shows the `vigia_central` keys.
+- goweb 0.28.0 (the module moved to `open/base/goweb`; no change in behaviour).
+
 ## 0.11.1 — 2026-12-21
 
 ### Changed
