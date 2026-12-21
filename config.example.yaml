@@ -1,4 +1,5 @@
-# registra.yaml: the app's global settings (decision 0007). Point UPDATES_CONFIG at it.
+# registra.yaml: the app's global settings (decision 0007). Copy this file to registra.yaml and
+# point UPDATES_CONFIG at it.
 # Every key is optional and stands for one UPDATES_* variable, which it overrides. Secrets are
 # never here: UPDATES_SECRET, UPDATES_CLIENT_ID, UPDATES_CLIENT_SECRET and
 # UPDATES_MASTODON_TOKEN stay in the environment, and so do UPDATES_LISTEN, UPDATES_DATA_DIR
@@ -26,3 +27,8 @@ posting:
   visibility: public                     # UPDATES_POST_VISIBILITY: public, unlisted, private, direct
   tags: ["#bolhaverso"]                  # UPDATES_POST_TAGS: they close every post
   max_chars: 2400                        # UPDATES_MAX_CHARS: the instance's post limit
+
+# Reporting each public change to a central platform (goweb report), off when left out:
+# vigia_central:
+#   url: https://app.vigia.example
+#   token_env: UPDATES_VIGIA_CENTRAL_TOKEN   # the variable holding the token, never the token

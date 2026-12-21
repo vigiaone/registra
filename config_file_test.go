@@ -172,3 +172,28 @@ func TestConfigFileReload(t *testing.T) {
 		t.Errorf("no file: %v", got["file"])
 	}
 }
+
+// TestConfigFile: config.example.yaml, the file the README points to, is a valid registra.yaml
+// for the real parser, and its sign-in and posting keys say what they say.
+func TestConfigFile(t *testing.T) {
+	example, err := os.ReadFile("config.example.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := parseConfigFile(example)
+	if err != nil {
+		t.Fatalf("config.example.yaml: %v", err)
+	}
+	for k, v := range map[string]string{"UPDATES_FAMILY": "bolha", "UPDATES_INSTANCE": "https://bolha.us", "UPDATES_POST_TAGS": "#bolhaverso"} {
+		if f[k] != v {
+			t.Errorf("%s = %q, want %q", k, f[k], v)
+		}
+	}
+	// the file goes over the environment (decision 0007): its keys win, the rest stays
+	get := f.over(func(k string) string {
+		return map[string]string{"UPDATES_FAMILY": "gcn", "UPDATES_MASTODON_TOKEN": "tok"}[k]
+	})
+	if get("UPDATES_FAMILY") != "bolha" || get("UPDATES_MASTODON_TOKEN") != "tok" {
+		t.Errorf("over the env: family %q, token kept %v", get("UPDATES_FAMILY"), get("UPDATES_MASTODON_TOKEN") == "tok")
+	}
+}

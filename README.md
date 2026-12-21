@@ -188,7 +188,7 @@ Every setting is in [`registra.env.example`](registra.env.example), commented;
 read-only filesystem; `/data` (`./data/registra`) holds the draft tokens.
 
 The global settings can also go in `registra.yaml`
-([example](examples/registra.yaml), [decision 0007](docs/decisions/0007-yaml-settings.md)), named
+([example](config.example.yaml), [decision 0007](docs/decisions/0007-yaml-settings.md)), named
 by `UPDATES_CONFIG` (mount its directory: see the comment in `docker-compose.yml`); each key
 stands for one variable below and wins over it. Secrets and where the process runs stay in the
 environment. The file is read again every 30 s: the posting settings change at once, the others
