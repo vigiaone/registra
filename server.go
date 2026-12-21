@@ -3,7 +3,7 @@ package main
 import (
 	"bytes"
 	"fmt"
-	"gitlab.gutocarvalho.net/open/gcn/goweb/apidocs"
+	"gitlab.gutocarvalho.net/open/base/goweb/apidocs"
 	"html/template"
 	"io/fs"
 	"log"
@@ -13,7 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"gitlab.gutocarvalho.net/open/gcn/goweb/auth"
+	"gitlab.gutocarvalho.net/open/base/goweb/auth"
 	"gitlab.gutocarvalho.net/open/vigia/registra/internal/relnotes"
 )
 

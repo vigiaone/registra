@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"gitlab.gutocarvalho.net/open/gcn/goweb/pgkit/pgtest"
+	"gitlab.gutocarvalho.net/open/base/goweb/pgkit/pgtest"
 )
 
 // testDB is the database of a test: a SQLite file in dir, or with GOWEB_TEST_BACKEND=postgres a

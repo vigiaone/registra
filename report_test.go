@@ -9,7 +9,7 @@ import (
 	"sync"
 	"testing"
 
-	"gitlab.gutocarvalho.net/open/gcn/goweb/report"
+	"gitlab.gutocarvalho.net/open/base/goweb/report"
 )
 
 // fakeCentral is the receiving side: it keeps the latest round per key, as the platform does.

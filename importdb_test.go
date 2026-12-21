@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"gitlab.gutocarvalho.net/open/gcn/goweb/pgkit/pgtest"
+	"gitlab.gutocarvalho.net/open/base/goweb/pgkit/pgtest"
 )
 
 // TestImportSQLite: every round (each state, imported, security, raw, retracted) reads back the

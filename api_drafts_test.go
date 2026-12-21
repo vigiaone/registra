@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"gitlab.gutocarvalho.net/open/gcn/goweb/auth"
+	"gitlab.gutocarvalho.net/open/base/goweb/auth"
 )
 
 // TestAPIOwnDrafts: a draft token sees, changes and discards its own drafts and nothing else;

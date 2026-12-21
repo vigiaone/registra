@@ -3,7 +3,7 @@ package main
 import (
 	"log"
 
-	"gitlab.gutocarvalho.net/open/gcn/goweb/report"
+	"gitlab.gutocarvalho.net/open/base/goweb/report"
 )
 
 // newReporter turns reporting on when the settings name a central platform: the store queues

@@ -11,10 +11,10 @@ import (
 	"sync"
 	"time"
 
-	"gitlab.gutocarvalho.net/open/gcn/goweb/api"
-	"gitlab.gutocarvalho.net/open/gcn/goweb/auth"
-	"gitlab.gutocarvalho.net/open/gcn/goweb/confkit"
-	"gitlab.gutocarvalho.net/open/gcn/goweb/report"
+	"gitlab.gutocarvalho.net/open/base/goweb/api"
+	"gitlab.gutocarvalho.net/open/base/goweb/auth"
+	"gitlab.gutocarvalho.net/open/base/goweb/confkit"
+	"gitlab.gutocarvalho.net/open/base/goweb/report"
 )
 
 // registra.yaml (decision 0007): the app's global settings in one file, written by the

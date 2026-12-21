@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"unicode/utf8"
 
-	"gitlab.gutocarvalho.net/open/gcn/goweb/api"
-	"gitlab.gutocarvalho.net/open/gcn/goweb/auth"
+	"gitlab.gutocarvalho.net/open/base/goweb/api"
+	"gitlab.gutocarvalho.net/open/base/goweb/auth"
 )
 
 // The API is goweb's api style (its decision 0009), shared with cve-watch and atualiza, with

@@ -12,7 +12,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"gitlab.gutocarvalho.net/open/gcn/goweb/auth"
+	"gitlab.gutocarvalho.net/open/base/goweb/auth"
 )
 
 const perPage = 15

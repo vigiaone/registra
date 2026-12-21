@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"io"
 
-	"gitlab.gutocarvalho.net/open/gcn/goweb/sqlitekit"
+	"gitlab.gutocarvalho.net/open/base/goweb/sqlitekit"
 )
 
 // importSQLite copies a SQLite database (rounds and items) into this PostgreSQL store, in one

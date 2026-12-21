@@ -8,8 +8,8 @@ import (
 	"regexp"
 	"unicode/utf8"
 
-	"gitlab.gutocarvalho.net/open/gcn/goweb/api"
-	"gitlab.gutocarvalho.net/open/gcn/goweb/auth"
+	"gitlab.gutocarvalho.net/open/base/goweb/api"
+	"gitlab.gutocarvalho.net/open/base/goweb/auth"
 )
 
 // A draft token's own drafts (decision 0008): it sees, changes and discards the rounds it

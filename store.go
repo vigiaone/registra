@@ -10,11 +10,11 @@ import (
 	"strings"
 	"time"
 
-	"gitlab.gutocarvalho.net/open/gcn/goweb/confkit"
-	"gitlab.gutocarvalho.net/open/gcn/goweb/dbkit"
-	"gitlab.gutocarvalho.net/open/gcn/goweb/pgkit"
-	"gitlab.gutocarvalho.net/open/gcn/goweb/report"
-	"gitlab.gutocarvalho.net/open/gcn/goweb/sqlitekit"
+	"gitlab.gutocarvalho.net/open/base/goweb/confkit"
+	"gitlab.gutocarvalho.net/open/base/goweb/dbkit"
+	"gitlab.gutocarvalho.net/open/base/goweb/pgkit"
+	"gitlab.gutocarvalho.net/open/base/goweb/report"
+	"gitlab.gutocarvalho.net/open/base/goweb/sqlitekit"
 )
 
 // The rounds live in PostgreSQL, or in one SQLite file (decisions 0002 and 0006). Every

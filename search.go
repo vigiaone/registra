@@ -11,7 +11,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"gitlab.gutocarvalho.net/open/gcn/goweb/api"
+	"gitlab.gutocarvalho.net/open/base/goweb/api"
 )
 
 // The search (pages /search and GET /api/v1/search): published items, never a draft, newest
