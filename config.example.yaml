@@ -31,4 +31,4 @@ posting:
 # Reporting each public change to a central platform (goweb report), off when left out:
 # vigia_central:
 #   url: https://app.vigia.example
-#   token_env: UPDATES_VIGIA_CENTRAL_TOKEN   # the variable holding the token, never the token
+#   token_env: VIGIA_CENTRAL_TOKEN   # the variable holding the token, never the token
