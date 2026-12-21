@@ -12,7 +12,7 @@ had its own JSON helpers and error shapes.
 
 ## Decision
 
-- The API follows open/gcn/goweb's `api` package (its decision 0009): routes under `/api/v1`,
+- The API follows open/base/goweb's `api` package (its decision 0009): routes under `/api/v1`,
   one error body, `total/limit/offset` lists, RFC 3339 UTC times, the common health answer.
 - `openapi.yaml` is the contract, embedded and served at `/api/v1/openapi.json`;
   `TestAPIContract` fails when a route and the document differ.

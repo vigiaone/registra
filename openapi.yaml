@@ -10,7 +10,7 @@ info:
     (decisions 0003 and 0008). `GET /api/v1/search` searches the published history and
     `GET /api/v1/config` shows the settings in force (decision 0007).
 
-    Shape shared by every app of the family (open/gcn/goweb, package api, decision 0009):
+    Shape shared by every app of the family (open/base/goweb, package api, decision 0009):
     JSON objects that carry `version`; lists under their own name with `total`, `limit` and
     `offset`; times in RFC 3339 UTC or `null`; errors as `{"error", "message", "fields"}`.
   license:
