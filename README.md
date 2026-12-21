@@ -73,7 +73,7 @@ An item's address (`url`) may be any host name; to allow only your own domains, 
 `UPDATES_LINK_DOMAINS`.
 
 ```sh
-git clone https://gitlab.gutocarvalho.net/open/bolha/registra.git && cd registra
+git clone https://gitlab.gutocarvalho.net/open/vigia/registra.git && cd registra
 cp .env.example .env                  # database passwords, image, port: read by docker compose
 cp registra.env.example registra.env  # registra's settings: filled in steps 2 and 3
 ```

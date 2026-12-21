@@ -4,6 +4,12 @@ All notable changes to updates. Versions follow [SemVer](https://semver.org/); i
 published as `registry.gutocarvalho.net/images/updates:<version>-<build>`.
 
 
+
+## 0.11.1 — 2026-12-21
+
+### Changed
+- The repository moved to `open/vigia/registra` (the vigia family's group); the Go module path
+  follows. No change in behaviour. The old address redirects.
 ## 0.11.0 — 2026-12-21
 
 ### Added
@@ -125,7 +131,7 @@ published as `registry.gutocarvalho.net/images/updates:<version>-<build>`.
 
 ### Changed
 - **updates is now registra**, at registra.bolha.io (updates.bolha.io redirects there): the
-  repository (open/bolha/registra), the Go module, the command (`registra`), the image
+  repository (open/vigia/registra), the Go module, the command (`registra`), the image
   (`images/registra`) and the name on the pages. The settings keep the `UPDATES_` prefix, and the
   database, cookies and draft tokens (`updates_...`) are unchanged.
 

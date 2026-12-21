@@ -13,8 +13,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"gitlab.gutocarvalho.net/open/bolha/registra/internal/relnotes"
 	"gitlab.gutocarvalho.net/open/gcn/goweb/auth"
+	"gitlab.gutocarvalho.net/open/vigia/registra/internal/relnotes"
 )
 
 type server struct {

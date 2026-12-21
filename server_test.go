@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"gitlab.gutocarvalho.net/open/bolha/registra/internal/relnotes"
 	"gitlab.gutocarvalho.net/open/gcn/goweb/auth"
+	"gitlab.gutocarvalho.net/open/vigia/registra/internal/relnotes"
 )
 
 // fakeMastodon is bolha.us for the tests: OAuth for the sign-in, the statuses endpoint for
