@@ -36,14 +36,14 @@ Run it: `go run .` and open http://127.0.0.1:8080. Settings are UPDATES_* variab
 
 | File | What it holds |
 |---|---|
-| `main.go` | config from env (UPDATES_*), the sign-in (`noLocalAccounts`), commands (`token`, `import-mastodon`, `security`, `import-sqlite`, `report-all`), `-healthcheck`, the HTTP server with its timeouts, the reporter and config reloader goroutines (decision 0009) |
+| `main.go` | config from env (UPDATES_*), the sign-in (`noLocalAccounts`), commands (`token`, `import-mastodon`, `security`, `import-sqlite`), `-healthcheck`, the HTTP server with its timeouts, the config reloader goroutine (decision 0009); the optional parts' hooks (`configLoads`, `serveStarts`, `commandStores`, `commands`) |
 | `model.go` | `Round` and `Item`, `validate` (everything a post carries), `levelOf` |
 | `toot.go` | the post's text (`toot`) and the preview hash |
-| `store.go` | PostgreSQL or SQLite (goweb pgkit/sqlitekit, decision 0006): rounds, items, the status transitions, public queries; `rdb`/`rtx`, `s.at` and `dbTime`; `pgSchema` then confkit's and report's migrations |
-| `config_file.go` | `registra.yaml` (decision 0007): keys → `UPDATES_*` (`fileKeys`, `fileConfig`), reload (`liveKeys`), `GET /api/v1/config` |
+| `store.go` | PostgreSQL or SQLite (goweb pgkit/sqlitekit, decision 0006): rounds, items, the status transitions, public queries; `rdb`/`rtx`, `s.at` and `dbTime`; `pgSchema` then confkit's migrations, then the optional parts' (`optionalPG`/`optionalSQLite`); each public change goes to `queueRound` when an optional part set it |
+| `config_file.go` | `registra.yaml` (decision 0007): keys → `UPDATES_*` (`fileKeys`, `fileConfig`, the optional parts' `fileParses`), reload (`liveKeys`), `GET /api/v1/config` |
 | `search.go` | `/search` and `GET /api/v1/search`: the query, the SQL (both databases), the page |
 | `api_drafts.go` | a draft token's own drafts: `GET`/`PUT`/`DELETE /api/v1/drafts[/{id}]` (decision 0008) |
-| `report.go` | reporting to a central platform (goweb `report`): `newReporter`; the store queues each public change in its transaction (`reportRound`, `reportAll`) |
+| `report.go` | reporting to vigia (goweb `report`), all of it, plugged in from its `init`: the settings (`reportConfig`, `reportFileKeys`, `vigia_central.*` in `fileKeys`), the queue table, `newReporter` and the server's sender, `reportRound` (the store's `queueRound`), `reportAll` and the `report-all` command |
 | `importdb.go` | `import-sqlite`: a SQLite file into an empty PostgreSQL database |
 | `testdb_test.go` | `testDB`: each test's database, SQLite or (with `GOWEB_TEST_BACKEND=postgres`) a throwaway PostgreSQL one |
 | `server.go` | routes, security headers, cache rules, panic recovery, rendering, `/api-docs` |
@@ -129,7 +129,12 @@ the decision that says why. Rules 20–22 are registra's own.
     Off without `vigia_central` (`UPDATES_VIGIA_CENTRAL_URL`; `TestReportOffQueuesNothing`); the
     token comes from the variable `UPDATES_VIGIA_CENTRAL_TOKEN_ENV` names. Each public change is
     queued in the same transaction (`reportRound`), only public state (`TestReportPublicStateOnly`);
-    `registra report-all` resends everything. **Differs: no headless mode** (decision 0009).
+    `registra report-all` resends everything. It plugs in from its `init` (the hooks in main.go,
+    config_file.go and store.go); nothing else calls it. **To remove it**: delete `report.go` and
+    `report_test.go`, the lines marked `remove this line with report.go` and the commented
+    reporting keys in `config.example.yaml` and `registra.env.example`
+    (`TestBuildsWithoutReport` does exactly that, then vets, builds and runs the app without
+    goweb/report). **Differs: no headless mode** (decision 0009).
 13. **The healthcheck follows UPDATES_LISTEN** in every form (`:8080`, `0.0.0.0:9000`, `[::1]:7000`)
     (`TestHealthURL`). Never hardcode the port anywhere else.
 14. **Timeouts and limits.** The server has read/write/idle timeouts and a header limit. Every

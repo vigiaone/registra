@@ -3,8 +3,13 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -54,7 +59,7 @@ func reportingFixture(t *testing.T) (*fixture, *fakeCentral, *report.Reporter) {
 	t.Helper()
 	f := newFixture(t, false)
 	c, srv := newFakeCentral(t)
-	cfg := config{central: report.Settings{URL: srv.URL, TokenEnv: "VIGIA_CENTRAL_TOKEN"}, instanceName: "test"}
+	cfg := config{reportConfig: reportConfig{central: report.Settings{URL: srv.URL, TokenEnv: "VIGIA_CENTRAL_TOKEN"}, instanceName: "test"}}
 	rep, err := newReporter(cfg, f.s.st, func(k string) string {
 		if k == "VIGIA_CENTRAL_TOKEN" {
 			return "central-token"
@@ -161,7 +166,7 @@ func TestReportOffQueuesNothing(t *testing.T) {
 	f := newFixture(t, false)
 	pub := f.draft(Round{Items: []Item{{App: "a", Name: "Alfa", Family: "gcn", From: "1.0", To: "1.1"}}})
 	f.s.st.publishSiteOnly(ctx, pub.ID, "x", f.s.now())
-	if n, err := f.s.st.rep.Pending(ctx); err != nil || n != 0 {
+	if n, err := (&report.Store{DB: f.s.st.db.DB}).Pending(ctx); err != nil || n != 0 {
 		t.Fatal(n, err)
 	}
 }
@@ -192,4 +197,99 @@ func TestReportSettings(t *testing.T) {
 	if _, err := newReporter(cfg, nil, func(string) string { return "" }); err == nil {
 		t.Fatal("started without a token")
 	}
+}
+
+// reportFiles are the files of the reporting part.
+var reportFiles = []string{"report.go", "report_test.go"}
+
+// reportless is how TestBuildsWithoutReport runs the app without reporting: `registra token
+// list`, which reads the whole config from the environment.
+func reportless(_ *testing.T, dir string) (env, args []string) {
+	return []string{"UPDATES_DATA_DIR=" + dir, "UPDATES_DB=" + filepath.Join(dir, "updates.db"), "UPDATES_CONFIG="}, []string{"token", "list"}
+}
+
+// TestBuildsWithoutReport removes reporting as report.go says (reportFiles deleted, the lines
+// marked "remove this line with report.go" dropped), then vets every package with its tests,
+// builds the app and runs it (reportless): the part plugs in from its init and nothing else
+// needs it, goweb/report included.
+func TestBuildsWithoutReport(t *testing.T) {
+	goBin, err := exec.LookPath("go")
+	if err != nil || testing.Short() {
+		t.Skip("needs the go command (and not -short): it builds the app")
+	}
+	root, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	replace := map[string]string{}
+	for _, f := range reportFiles {
+		if _, err := os.Stat(filepath.Join(root, f)); err != nil {
+			t.Fatalf("%s: %v (reportFiles is out of date)", f, err)
+		}
+		replace[filepath.Join(root, f)] = "" // deleted
+	}
+	marked := 0
+	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() && path != root && (strings.HasPrefix(d.Name(), ".") || d.Name() == "testdata") {
+			return filepath.SkipDir
+		}
+		if d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return nil
+		}
+		if _, gone := replace[path]; gone {
+			return nil
+		}
+		b, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		var kept []string
+		for _, l := range strings.SplitAfter(string(b), "\n") {
+			if strings.HasSuffix(strings.TrimSpace(l), "// remove this line with report.go") {
+				marked++
+				continue
+			}
+			kept = append(kept, l)
+		}
+		if len(kept) == len(strings.SplitAfter(string(b), "\n")) {
+			return nil
+		}
+		out := filepath.Join(dir, fmt.Sprintf("%d.go", len(replace)))
+		replace[path] = out
+		return os.WriteFile(out, []byte(strings.Join(kept, "")), 0o600)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if marked == 0 {
+		t.Fatal("no line marked \"remove this line with report.go\"")
+	}
+	overlay, _ := json.Marshal(map[string]any{"Replace": replace})
+	ov := filepath.Join(dir, "overlay.json")
+	if err := os.WriteFile(ov, overlay, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	env, args := reportless(t, dir)
+	run := func(env []string, name string, args ...string) string {
+		t.Helper()
+		cmd := exec.Command(name, args...)
+		cmd.Dir = root
+		cmd.Env = append(os.Environ(), env...)
+		b, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("%s %s: %v\n%s", filepath.Base(name), strings.Join(args, " "), err, b)
+		}
+		return string(b)
+	}
+	if deps := run(nil, goBin, "list", "-overlay", ov, "-deps", "."); strings.Contains(deps, "goweb/report") {
+		t.Fatal("without report.go the app still depends on goweb/report")
+	}
+	run(nil, goBin, "vet", "-overlay", ov, "./...")
+	bin := filepath.Join(dir, "app")
+	run(nil, goBin, "build", "-overlay", ov, "-o", bin, ".")
+	run(env, bin, args...) // the environment only for the app: the go commands keep theirs
 }

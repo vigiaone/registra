@@ -3,9 +3,14 @@
 All notable changes to updates. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/updates:<version>-<build>`.
 
-## Unreleased
+## 0.11.3 — 2026-12-21
 
 ### Changed
+- Reporting to vigia plugs in from `report.go`'s `init`, as the go-app-template's rule 12 says:
+  its settings, queue table, sender and `report-all` all live there, and the rest of the code
+  only calls hooks. Deleting `report.go`, `report_test.go` and the two marked lines leaves an
+  app that vets, builds and runs without goweb/report (`TestBuildsWithoutReport`). What is queued and
+  sent, the settings and their errors are unchanged.
 - `config.example.yaml` sets `family: gcn`, the look of the whole vigia product (production
   already runs it). The default without the key is still `bolha`.
 

@@ -14,7 +14,6 @@ import (
 	"gitlab.gutocarvalho.net/open/base/goweb/api"
 	"gitlab.gutocarvalho.net/open/base/goweb/auth"
 	"gitlab.gutocarvalho.net/open/base/goweb/confkit"
-	"gitlab.gutocarvalho.net/open/base/goweb/report"
 )
 
 // registra.yaml (decision 0007): the app's global settings in one file, written by the
@@ -53,9 +52,14 @@ type fileConfig struct {
 	LinkDomains []string     `yaml:"link_domains"`
 	SignIn      *fileSignIn  `yaml:"sign_in"`
 	Posting     *filePosting `yaml:"posting"`
-	// vigia_central: reporting to a central platform (goweb/report)
-	VigiaCentral *report.Settings `yaml:"vigia_central"`
+
+	// report.go: vigia_central
+	reportFileKeys `yaml:",inline"` // remove this line with report.go
 }
+
+// fileParses read an optional part's keys (report.go: vigia_central), in parseConfigFile's
+// order; their errors count like the others'.
+var fileParses []func(fc fileConfig, f fileSettings) error
 
 type fileSignIn struct {
 	Instance *string  `yaml:"instance"`
@@ -82,8 +86,7 @@ var fileKeys = []struct{ key, env string }{
 	{"posting.visibility", "UPDATES_POST_VISIBILITY"},
 	{"posting.tags", "UPDATES_POST_TAGS"},
 	{"posting.max_chars", "UPDATES_MAX_CHARS"},
-	{"vigia_central.url", "UPDATES_VIGIA_CENTRAL_URL"},
-	{"vigia_central.token_env", "UPDATES_VIGIA_CENTRAL_TOKEN_ENV"},
+	// the optional parts append theirs (report.go: vigia_central.*)
 }
 
 // liveKeys change without a restart.
@@ -154,13 +157,8 @@ func parseConfigFile(data []byte) (fileSettings, error) {
 			f["UPDATES_ROLES"] = strings.Join(fc.SignIn.Roles, ",")
 		}
 	}
-	if fc.VigiaCentral != nil {
-		if err := fc.VigiaCentral.Check("vigia_central"); err != nil {
-			errs = append(errs, err)
-		} else if fc.VigiaCentral.Enabled() {
-			f["UPDATES_VIGIA_CENTRAL_URL"] = fc.VigiaCentral.URL
-			f["UPDATES_VIGIA_CENTRAL_TOKEN_ENV"] = fc.VigiaCentral.TokenEnv
-		}
+	for _, parse := range fileParses {
+		errs = append(errs, parse(fc, f))
 	}
 	if fc.Posting != nil {
 		errs = append(errs, str("UPDATES_MASTODON_INSTANCE", fc.Posting.Instance), str("UPDATES_POST_VISIBILITY", fc.Posting.Visibility))

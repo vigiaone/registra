@@ -28,7 +28,6 @@ import (
 
 	"gitlab.gutocarvalho.net/open/base/goweb/auth"
 	"gitlab.gutocarvalho.net/open/base/goweb/confkit"
-	"gitlab.gutocarvalho.net/open/base/goweb/report"
 )
 
 //go:embed templates/*.html
@@ -57,11 +56,24 @@ type config struct {
 	roles      string   // UPDATES_ROLES as given (shown by /api/v1/config)
 	signIn     string   // UPDATES_INSTANCE (shown by /api/v1/config)
 	auth       auth.Config
-	// central: reporting to a central platform (vigia_central in registra.yaml, or
-	// UPDATES_VIGIA_CENTRAL_URL and UPDATES_VIGIA_CENTRAL_TOKEN_ENV); off when the URL is empty
-	central      report.Settings
-	instanceName string // UPDATES_INSTANCE_NAME: which installation, for the platform; default the host name
+
+	// report.go: vigia_central (UPDATES_VIGIA_CENTRAL_*) and UPDATES_INSTANCE_NAME
+	reportConfig // remove this line with report.go
 }
+
+// Optional parts plug in from their own file's init (report.go does), so removing a part is
+// deleting its file and the lines marked "remove this line with report.go"; nothing else
+// calls it.
+var (
+	// more settings, read in loadConfigFrom
+	configLoads []func(c *config, get func(string) string) error
+	// when the server starts
+	serveStarts []func(ctx context.Context, cfg config, st *store) error
+	// a command that changes rounds opened st (import-mastodon, security)
+	commandStores []func(cfg config, st *store)
+	// more one-off commands, by name
+	commands = map[string]func(cfg config, args []string, out io.Writer) error{}
+)
 
 func env(key, fallback string) string {
 	if v := os.Getenv(key); v != "" {
@@ -141,13 +153,10 @@ func loadConfigFrom(get func(string) string, withAuth bool) (config, error) {
 		return c, fmt.Errorf("UPDATES_MAX_CHARS must be a number from 200 to 100000 (the instance's post limit)")
 	}
 	c.maxChars = n
-	c.central = report.Settings{URL: strings.TrimSpace(get("UPDATES_VIGIA_CENTRAL_URL")), TokenEnv: strings.TrimSpace(get("UPDATES_VIGIA_CENTRAL_TOKEN_ENV"))}
-	if err := c.central.Check("UPDATES_VIGIA_CENTRAL"); err != nil {
-		return c, err
-	}
-	c.instanceName = get("UPDATES_INSTANCE_NAME")
-	if c.instanceName == "" {
-		c.instanceName, _ = os.Hostname()
+	for _, load := range configLoads {
+		if err := load(&c, get); err != nil {
+			return c, err
+		}
 	}
 	if c.proxies, err = auth.ParseProxies(get("UPDATES_TRUSTED_PROXIES")); err != nil {
 		return c, fmt.Errorf("UPDATES_TRUSTED_PROXIES: %w", err)
@@ -266,7 +275,8 @@ func newServer(cfg config, st *store, tmpl *template.Template) (*server, error) 
 	return s, nil
 }
 
-const usage = `registra: the bolha's release log.
+// usage grows with the optional parts' commands (report.go adds report-all).
+var usage = `registra: the bolha's release log.
 
   registra                      serve (settings: UPDATES_* variables, see .env.example)
   registra -healthcheck         probe the local server (container healthcheck)
@@ -278,8 +288,6 @@ const usage = `registra: the bolha's release log.
                                 correct the security mark of a published item (site only)
   registra import-sqlite <updates.db>
                                 copy a SQLite database into an empty PostgreSQL one (UPDATES_DB)
-  registra report-all           queue every published round for the central platform
-                                (vigia_central; the first time, or after the platform lost them)
 `
 
 func main() {
@@ -339,11 +347,10 @@ func main() {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if rep, err := newReporter(cfg, st, os.Getenv); err != nil {
-		log.Fatal(err)
-	} else if rep != nil {
-		go rep.Run(ctx)
-		log.Printf("report: sending the published rounds to %s", cfg.central.URL)
+	for _, start := range serveStarts { // optional parts (report.go)
+		if err := start(ctx, cfg, st); err != nil {
+			log.Fatal(err)
+		}
 	}
 	if cf.rl != nil {
 		go cf.rl.Run(ctx, configEvery, s.applyConfig, func(err error) { log.Printf("config: refused, the last good one stays: %v", err) })
@@ -402,7 +409,9 @@ func runCommand(args []string, out io.Writer) error {
 			return err
 		}
 		defer st.Close()
-		st.reporting = cfg.central.Enabled()                                                    // queued here, sent by the server's reporter
+		for _, f := range commandStores { // queued here, sent by the server's reporter
+			f(cfg, st)
+		}
 		m := &mastodon{instance: cfg.instance, client: &http.Client{Timeout: 30 * time.Second}} // no token: reading only
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 		defer cancel()
@@ -416,7 +425,9 @@ func runCommand(args []string, out io.Writer) error {
 			return err
 		}
 		defer st.Close()
-		st.reporting = cfg.central.Enabled()
+		for _, f := range commandStores {
+			f(cfg, st)
+		}
 		n, err := st.setSecurity(context.Background(), args[1], args[2], args[3] == "on")
 		if err != nil {
 			return err
@@ -425,22 +436,6 @@ func runCommand(args []string, out io.Writer) error {
 			return fmt.Errorf("no item %s in round %s", args[2], args[1])
 		}
 		fmt.Fprintf(out, "%d item(s) of %s in %s: security %s\n", n, args[2], args[1], args[3])
-		return nil
-	case "report-all":
-		if !cfg.central.Enabled() {
-			return fmt.Errorf("report-all: no central platform set (vigia_central in registra.yaml)")
-		}
-		st, err := openStore(cfg.db)
-		if err != nil {
-			return err
-		}
-		defer st.Close()
-		st.reporting = true
-		n, err := st.reportAll(context.Background())
-		if err != nil {
-			return err
-		}
-		fmt.Fprintf(out, "%d round(s) queued for %s; the server sends them\n", n, cfg.central.URL)
 		return nil
 	case "import-sqlite":
 		if len(args) != 2 {
@@ -452,6 +447,9 @@ func runCommand(args []string, out io.Writer) error {
 		}
 		defer st.Close()
 		return st.importSQLite(args[1], out)
+	}
+	if cmd, ok := commands[args[0]]; ok { // optional parts (report.go: report-all)
+		return cmd(cfg, args, out)
 	}
 	return fmt.Errorf("unknown command %q\n\n%s", args[0], usage)
 }
