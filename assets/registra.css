@@ -1,7 +1,7 @@
-/* updates: the app's own rules, on the tokens of style.css (open/gcn/ui).
+/* updates: the app's own rules, on the tokens of style.css (open/base/ui).
    Each item carries its family as a stripe: bolha in yellow, gcn in red, both in a split. The
    two family colours are tokens here because a page shows both at once, whatever the app's
-   own family is (the values are the ones open/gcn/ui uses for each family). */
+   own family is (the values are the ones open/base/ui uses for each family). */
 :root{--fam-bolha:#F5B301;--fam-gcn:#D7263D;--fam-gcn-text:#A3172A}
 @media (prefers-color-scheme:dark){:root{--fam-bolha:#FFC72C;--fam-gcn:#FF4D5E;--fam-gcn-text:#FF6B78}}
 

@@ -44,8 +44,8 @@ Run it: `go run .` and open http://127.0.0.1:8080. Settings are UPDATES_* variab
 | `version.go` | version `X.Y.Z-BUILD` from `VERSION` + CI build number; releases from `CHANGELOG.md` |
 | `internal/relnotes/` | copy of open/gcn/relnotes (update with its `sync.sh`, never by hand) |
 | `templates/` | `base.html` (head/foot, the item and legend blocks), one file per page, `error.html` |
-| `assets/` | `style.css` (copy from open/gcn/ui, never edited here); `registra.css` for the app's rules; `draft.js` for the draft editor (optional: the form works without it; its `toot`/`levelOf` mirror `toot.go`/`model.go`, change both together); nothing inline |
-| `VISUAL.md` | the visual standard (copy from open/gcn/ui) |
+| `assets/` | `style.css` (copy from open/base/ui, never edited here); `registra.css` for the app's rules; `draft.js` for the draft editor (optional: the form works without it; its `toot`/`levelOf` mirror `toot.go`/`model.go`, change both together); nothing inline |
+| `VISUAL.md` | the visual standard (copy from open/base/ui) |
 | `*_test.go`, `testdata/` | tests; the 35 real posts and the three published on 2026-11-22 (golden) |
 | `.gitlab-ci.yml` | shared security stage + test job + image build on `main` |
 | `Dockerfile`, `.dockerignore` | the image (distroless nonroot, static binary) |
@@ -79,7 +79,7 @@ Run it: `go run .` and open http://127.0.0.1:8080. Settings are UPDATES_* variab
    `liveKeys` change while running (through `s.posting()`), the rest at start. Secrets never in
    the repository, the image or the logs.
 8. **Container**: static binary, distroless nonroot (65532), read-only root, no capabilities.
-9. **The look is [VISUAL.md](VISUAL.md)**, from `open/gcn/ui`: `assets/style.css` and
+9. **The look is [VISUAL.md](VISUAL.md)**, from `open/base/ui`: `assets/style.css` and
    `VISUAL.md` are copies made by its `sync.sh` (never edit them here; app rules go in a second
    stylesheet) and its `check.sh` must pass. Light and dark, Ubuntu (from `assets/fonts/`, CSP `font-src 'self'`), header with the
    bubble, hero, cards, pills, the fixed footer, badges explained on the page. `UPDATES_FAMILY` (`bolha` yellow, `gcn` red) sets the accent;
@@ -115,7 +115,7 @@ Run it: `go run .` and open http://127.0.0.1:8080. Settings are UPDATES_* variab
 ## Security checks
 
 CI runs `go vet`, the `gofmt` check, the tests and govulncheck in the test job, and the shared
-security stage from open/gcn/ci-templates: betterleaks, govulncheck and trivy block; gosec,
+security stage from open/base/ci-templates: betterleaks, govulncheck and trivy block; gosec,
 semgrep, hadolint, yamllint, shellcheck and poutine inform. Fix findings at the root; for a
 false positive use a narrow `#nosec G### -- reason`, never a broader exception. Before a
 release that touches sign-in, permissions, outbound requests or user content, also review it

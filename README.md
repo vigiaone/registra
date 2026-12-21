@@ -356,12 +356,12 @@ whoever wrote it. Here the data is structured and the post is generated from it.
    SQLite ([decisions 0002](docs/decisions/0002-sqlite-rounds.md) and
    [0006](docs/decisions/0006-postgresql.md)).
 
-Sign-in, CSRF and the tokens come from the `goweb` module; the look from `open/gcn/ui`.
+Sign-in, CSRF and the tokens come from the `goweb` module; the look from `open/base/ui`.
 
 ## Testing and security
 
 **Every pipeline.** GitLab CI ([`.gitlab-ci.yml`](.gitlab-ci.yml), plus the shared security
-stage from `open/gcn/ci-templates`, file `security.yml`) runs on every push to `main` and on
+stage from `open/base/ci-templates`, file `security.yml`) runs on every push to `main` and on
 merge requests. The image is built and published only from `main`.
 
 - Blocking: `go vet`, a `gofmt` check and the test suite; `govulncheck`; `betterleaks`
