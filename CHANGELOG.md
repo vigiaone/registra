@@ -3,7 +3,11 @@
 All notable changes to updates. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/updates:<version>-<build>`.
 
+## Unreleased
 
+### Changed
+- `config.example.yaml` sets `family: gcn`, the look of the whole vigia product (production
+  already runs it). The default without the key is still `bolha`.
 
 ## 0.11.2 — 2026-12-21
 

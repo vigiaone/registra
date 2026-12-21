@@ -8,7 +8,7 @@
 
 base_url: https://registra.bolha.io      # UPDATES_BASE_URL: the public URL
 lang: pt                                 # UPDATES_LANG: pt or en
-family: bolha                            # UPDATES_FAMILY: bolha (yellow) or gcn (red)
+family: gcn                              # UPDATES_FAMILY: gcn (red), the vigia look, or bolha (yellow)
 feed_id_base: https://updates.bolha.io   # UPDATES_FEED_ID_BASE: only after a domain change
 # UPDATES_LINK_DOMAINS: the only domains an item's address may be on (each allows its
 # subdomains); left out, any host name (never an IP address)

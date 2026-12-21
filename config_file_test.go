@@ -184,16 +184,16 @@ func TestConfigFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("config.example.yaml: %v", err)
 	}
-	for k, v := range map[string]string{"UPDATES_FAMILY": "bolha", "UPDATES_INSTANCE": "https://bolha.us", "UPDATES_POST_TAGS": "#bolhaverso"} {
+	for k, v := range map[string]string{"UPDATES_FAMILY": "gcn", "UPDATES_INSTANCE": "https://bolha.us", "UPDATES_POST_TAGS": "#bolhaverso"} {
 		if f[k] != v {
 			t.Errorf("%s = %q, want %q", k, f[k], v)
 		}
 	}
 	// the file goes over the environment (decision 0007): its keys win, the rest stays
 	get := f.over(func(k string) string {
-		return map[string]string{"UPDATES_FAMILY": "gcn", "UPDATES_MASTODON_TOKEN": "tok"}[k]
+		return map[string]string{"UPDATES_FAMILY": "bolha", "UPDATES_MASTODON_TOKEN": "tok"}[k]
 	})
-	if get("UPDATES_FAMILY") != "bolha" || get("UPDATES_MASTODON_TOKEN") != "tok" {
+	if get("UPDATES_FAMILY") != "gcn" || get("UPDATES_MASTODON_TOKEN") != "tok" {
 		t.Errorf("over the env: family %q, token kept %v", get("UPDATES_FAMILY"), get("UPDATES_MASTODON_TOKEN") == "tok")
 	}
 }
