@@ -1008,3 +1008,23 @@ func TestDraftsLinkSignedOut(t *testing.T) {
 		t.Fatalf("signed-out /drafts: %d %q", w.Code, w.Header().Get("Location"))
 	}
 }
+
+// TestFormBodyLimit: every draft form's body is capped before the CSRF check reads it, discard
+// included: a form past maxForm is refused and changes nothing; the same form, short, works.
+func TestFormBodyLimit(t *testing.T) {
+	f := newFixture(t, true)
+	d := f.draft(today[2])
+	c := f.login("Magos")
+	_, csrf, cc := f.draftForm(d.ID, c)
+	big := url.Values{"csrf": {csrf}, "pad": {strings.Repeat("x", maxForm)}}
+	// no Sec-Fetch-Site: the CSRF check reads the token from the body
+	if w := f.post("/drafts/"+d.ID+"/discard", big, "", c, cc); w.Code == 303 {
+		t.Fatal("a discard past the body limit went through")
+	}
+	if rd, _ := f.s.st.get(context.Background(), d.ID); rd.Status != statusDraft {
+		t.Fatalf("status after a refused discard: %s", rd.Status)
+	}
+	if w := f.post("/drafts/"+d.ID+"/discard", url.Values{"csrf": {csrf}}, "", c, cc); w.Code != 303 {
+		t.Fatalf("discard: %d", w.Code)
+	}
+}

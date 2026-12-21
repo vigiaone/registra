@@ -71,7 +71,8 @@ func (s *server) routes() http.Handler {
 
 	// Signed in: viewers see the drafts, editors change and publish them.
 	s.auth.Register(mux)
-	ed := func(h http.HandlerFunc) http.Handler { return s.auth.Require(auth.Editor, s.auth.CSRF(h)) }
+	// limitBody sits outside CSRF, which reads the form first; each handler may cap it lower.
+	ed := func(h http.HandlerFunc) http.Handler { return s.auth.Require(auth.Editor, limitBody(s.auth.CSRF(h))) }
 	mux.Handle("GET /drafts", s.auth.Require(auth.Viewer, http.HandlerFunc(s.handleDrafts)))
 	mux.Handle("GET /drafts/new", s.auth.Require(auth.Editor, http.HandlerFunc(s.handleNewDraft)))
 	mux.Handle("POST /drafts", ed(s.handleCreateDraft))
@@ -88,6 +89,16 @@ func (s *server) routes() http.Handler {
 		s.renderError(w, r, http.StatusNotFound)
 	})
 	return recoverPanics(securityHeaders(mux))
+}
+
+// maxForm caps a draft form's body: the largest is the editor (create and save, maxRows rows).
+const maxForm = 256 << 10
+
+func limitBody(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.Body = http.MaxBytesReader(w, r.Body, maxForm)
+		next.ServeHTTP(w, r)
+	})
 }
 
 // securityHeaders go on every response. The CSP allows only the app's own files: no

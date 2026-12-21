@@ -349,7 +349,7 @@ func (s *server) actor(r *http.Request) string {
 }
 
 func (s *server) handleCreateDraft(w http.ResponseWriter, r *http.Request) {
-	r.Body = http.MaxBytesReader(w, r.Body, 256<<10)
+	r.Body = http.MaxBytesReader(w, r.Body, maxForm)
 	rd, rows, at := readForm(r)
 	if errs := validate(&rd); len(errs) > 0 {
 		s.rejectForm(w, r, draftData{New: true, Round: rd}, rows, at, errs)
@@ -365,7 +365,7 @@ func (s *server) handleCreateDraft(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) handleSaveDraft(w http.ResponseWriter, r *http.Request) {
-	r.Body = http.MaxBytesReader(w, r.Body, 256<<10)
+	r.Body = http.MaxBytesReader(w, r.Body, maxForm)
 	defer s.lockRound(r.PathValue("id"))()
 	cur, ok := s.loadDraft(w, r)
 	if !ok {
@@ -510,6 +510,7 @@ func (s *server) handlePublish(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) handleDiscard(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
 	defer s.lockRound(r.PathValue("id"))()
 	rd, ok := s.loadDraft(w, r)
 	if !ok {
