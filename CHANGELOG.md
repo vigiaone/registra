@@ -131,7 +131,7 @@ published as `registry.gutocarvalho.net/images/updates:<version>-<build>`.
 
 ### Changed
 - **updates is now registra**, at registra.bolha.io (updates.bolha.io redirects there): the
-  repository (open/vigia/registra), the Go module, the command (`registra`), the image
+  repository (open/bolha/registra), the Go module, the command (`registra`), the image
   (`images/registra`) and the name on the pages. The settings keep the `UPDATES_` prefix, and the
   database, cookies and draft tokens (`updates_...`) are unchanged.
 
