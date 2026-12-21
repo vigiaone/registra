@@ -3,6 +3,14 @@
 All notable changes to updates. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/updates:<version>-<build>`.
 
+
+## 0.11.0 — 2026-12-21
+
+### Added
+- The panel can take its current sign-in and the vigia sign-in together (`<PREFIX>_AUTH_CONFIG`,
+  a YAML file with both providers): goweb 0.27.1 reads Zitadel's project roles from one
+  organization only (`roles_org`, goweb decision 0017), so a role held in another organization
+  opens nothing. It also brings goweb 0.26.0's fixes (from 0.25.0).
 ## 0.10.2 — 2026-12-20
 
 ### Security
