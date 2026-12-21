@@ -1,5 +1,5 @@
 # registra with what it needs on one host: PostgreSQL for the rounds and a volume for the draft
-# tokens. There is no worker: the server does everything. Step by step: README > Install.
+# tokens. There is no worker: the server does everything (decision 0009). Step by step: README > Install.
 #
 #   cp .env.example .env                  # database passwords, image, port (this file reads it)
 #   cp registra.env.example registra.env  # the app's settings: URL, secret, Mastodon
