@@ -409,7 +409,7 @@ func runCommand(args []string, out io.Writer) error {
 		return importMastodon(ctx, st, m, strings.Split(*accts, ","), *dry, out)
 	case "security":
 		if len(args) != 4 || (args[3] != "on" && args[3] != "off") {
-			return fmt.Errorf("usage: updates security <round-id> <app> on|off")
+			return fmt.Errorf("usage: registra security <round-id> <app> on|off")
 		}
 		st, err := openStore(cfg.db)
 		if err != nil {

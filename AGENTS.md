@@ -49,8 +49,8 @@ Run it: `go run .` and open http://127.0.0.1:8080. Settings are UPDATES_* variab
 | `*_test.go`, `testdata/` | tests; the 35 real posts and the three published on 2026-11-22 (golden) |
 | `.gitlab-ci.yml` | shared security stage + test job + image build on `main` |
 | `Dockerfile`, `.dockerignore` | the image (distroless nonroot, static binary) |
-| `docker-compose.yml`, `.env.example`, `registra.env.example`, `contrib/initdb/` | the install in the README: registra + PostgreSQL (database and role made on first boot); `.env` is compose's (passwords, image, port), `registra.env` the app's |
-| `docs/decisions/` | one short file per decision that is expensive to change (data model, sign-in, grants, storage) |
+| `docker-compose.yml`, `.env.example`, `registra.env.example`, `config.example.yaml`, `contrib/initdb/` | the install in the README: registra + PostgreSQL (database and role made on first boot); `.env` is compose's (passwords, image, port), `registra.env` the app's |
+| `docs/decisions/` | one short file per decision that is expensive to change (data model, sign-in, grants, storage; 0009: no worker) |
 
 ## Rules a change must keep
 
@@ -109,6 +109,8 @@ Run it: `go run .` and open http://127.0.0.1:8080. Settings are UPDATES_* variab
   under `## Unreleased`.
 - Images go to `registry.gutocarvalho.net/images/<app>` (never the project's own registry). Pin
   the immutable `X.Y.Z-BUILD` tag in deployments.
+- Upgrading goweb: read its CHANGELOG, `go get ...@vX.Y.Z`, run both test rounds (SQLite and
+  `GOWEB_TEST_BACKEND=postgres`).
 - Code, comments, commits and the README in English; the app's pages in pt and en. Keep commits
   small with a message that says why.
 
