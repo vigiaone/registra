@@ -40,6 +40,11 @@ posting:
   tags: ["#bolhaverso"]                  # they close every post
   max_chars: 2400                        # the instance's post limit (500 on a stock Mastodon)
 
+# /metrics for Prometheus, on a port of its own (off when left out). It asks for no token: publish
+# it on 127.0.0.1 only, never through the reverse proxy. Changes on restart.
+# metrics:
+#   listen: ":9090"
+
 # Reporting each public change to a central platform (goweb report), off when left out:
 # vigia_central:
 #   url: https://app.vigia.example

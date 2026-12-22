@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	_ "embed"
 	"errors"
 	"log"
@@ -9,6 +10,7 @@ import (
 
 	"gitlab.gutocarvalho.net/open/base/goweb/api"
 	"gitlab.gutocarvalho.net/open/base/goweb/auth"
+	"gitlab.gutocarvalho.net/open/base/goweb/metrics"
 )
 
 // The API is goweb's api style (its decision 0009), shared with cve-watch and atualiza, with
@@ -202,21 +204,33 @@ func (s *server) apiApp(w http.ResponseWriter, r *http.Request) {
 // GET /api/v1/health: the database answers, and how long since the last published round
 // (informational: weeks without one are normal, so it never degrades on age alone).
 func (s *server) apiHealth(w http.ResponseWriter, r *http.Request) {
+	api.WriteHealth(w, s.health(r.Context()))
+}
+
+// newMetrics is what /metrics shows (goweb metrics): the requests and the health's checks.
+func (s *server) newMetrics() *metrics.Registry {
+	m := metrics.New("registra", version)
+	m.Health(s.health)
+	return m
+}
+
+// health is the answer of /api/v1/health, read by /metrics too.
+func (s *server) health(ctx context.Context) api.Health {
 	h := api.Health{App: "registra", Version: version, Checks: map[string]api.Check{}}
-	if st, err := s.st.stats(r.Context(), s.now()); err != nil {
+	if st, err := s.st.stats(ctx, s.now()); err != nil {
 		log.Printf("api health: %v", err)
 		h.Checks["database"] = api.Check{Status: api.StatusDown, Detail: "the database does not answer"}
 	} else {
 		h.Checks["database"] = api.Check{Status: api.StatusOK}
 		c := api.Check{Status: api.StatusOK, Detail: "no published round yet"}
 		if st.Rounds > 0 {
-			if rs, err := s.st.published(r.Context(), "", 1, 0); err == nil && len(rs) == 1 {
+			if rs, err := s.st.published(ctx, "", 1, 0); err == nil && len(rs) == 1 {
 				c = api.Check{Status: api.StatusOK, At: api.Time(rs[0].PublishedAt)}
 			}
 		}
 		h.Checks["last_round"] = c
 	}
-	api.WriteHealth(w, h)
+	return h
 }
 
 func (s *server) apiFail(w http.ResponseWriter, what string, err error) {

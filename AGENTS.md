@@ -51,6 +51,7 @@ are only in `registra.yaml`; the environment holds where it runs and the secrets
 | `server.go` | routes, security headers, cache rules, panic recovery, rendering, `/api-docs` |
 | `pages.go` | public pages and the draft pages (edit, publish, discard, retract) |
 | `api.go` | the API on goweb's `api.Router`: public reads (rounds, apps, search, config, health) and the draft routes (`RequireScope` drafts:write; `POST /api/drafts` alias kept) |
+| `metrics_test.go` | `/metrics` (goweb `metrics`, its decision 0018): only on the `metrics.listen` listener, never on the app's port; labels are route patterns and check names, never a path. `newMetrics` and `health` are beside the health route; `logkit.Init` in the server modes makes the log JSON |
 | `apidocs_test.go`, `templates/apidocs.html` | `/api-docs`, the menu's API page: goweb `apidocs`, documentation only (`handleAPIDocs` in `server.go`) |
 | `openapi.yaml` | the API's contract (OpenAPI 3.1), embedded and served at `/api/v1/openapi.json`; `TestAPIContract` holds it against the routes: change both together |
 | `feeds.go` | Atom and JSON Feed |

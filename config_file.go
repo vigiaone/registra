@@ -14,6 +14,7 @@ import (
 	"gitlab.gutocarvalho.net/open/base/goweb/api"
 	"gitlab.gutocarvalho.net/open/base/goweb/auth"
 	"gitlab.gutocarvalho.net/open/base/goweb/confkit"
+	"gitlab.gutocarvalho.net/open/base/goweb/metrics"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -50,6 +51,8 @@ import (
 //	  url: https://central.example
 //	  token_env: VIGIA_CENTRAL_TOKEN    # the variable that holds the token, never the token
 //	instance_name: registra-1           # which installation, for the platform
+//	metrics:
+//	  listen: ":9090"                   # optional: /metrics, on a port of its own, never a public one
 //
 // The app reads the file again every 30 s. The posting settings (visibility, tags, max_chars)
 // change at once; the others need a restart, and /api/v1/config lists them until then. A file
@@ -65,6 +68,8 @@ type fileConfig struct {
 	Proxies     []string     `yaml:"trusted_proxies"`
 	SignIn      *fileSignIn  `yaml:"sign_in"`
 	Posting     *filePosting `yaml:"posting"`
+	// Metrics: the /metrics listener (goweb metrics, its decision 0018)
+	Metrics metrics.Config `yaml:"metrics"`
 
 	// report.go: vigia_central
 	reportFileKeys `yaml:",inline"` // remove this line with report.go
@@ -106,6 +111,7 @@ var fileKeys = []struct{ key, env string }{
 	{"posting.visibility", "REGISTRA_POST_VISIBILITY"},
 	{"posting.tags", "REGISTRA_POST_TAGS"},
 	{"posting.max_chars", "REGISTRA_MAX_CHARS"},
+	{"metrics.listen", "REGISTRA_METRICS_LISTEN"},
 	// the optional parts append theirs (report.go: vigia_central.*)
 }
 
@@ -377,6 +383,10 @@ func parseConfigFile(data []byte) (fileSettings, error) {
 			f["REGISTRA_MAX_CHARS"] = strconv.Itoa(*fc.Posting.MaxChars)
 		}
 	}
+	if fc.Metrics.Listen != "" {
+		f["REGISTRA_METRICS_LISTEN"] = fc.Metrics.Listen
+	}
+	errs = append(errs, fc.Metrics.Check())
 	for _, err := range errs {
 		if err != nil {
 			return nil, err

@@ -147,6 +147,7 @@ func TestDraftAPIFailuresCountPerClient(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(s.tokens.Wait)
 	if len(s.tokens.TrustedProxies) != 1 {
 		t.Fatalf("trusted_proxies not passed to the draft tokens: %v", s.tokens.TrustedProxies)
 	}

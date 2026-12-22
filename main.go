@@ -10,6 +10,8 @@ import (
 	"flag"
 	"fmt"
 	"gitlab.gutocarvalho.net/open/base/goweb/apidocs"
+	"gitlab.gutocarvalho.net/open/base/goweb/logkit"
+	"gitlab.gutocarvalho.net/open/base/goweb/metrics"
 	"html/template"
 	"io"
 	"log"
@@ -56,6 +58,7 @@ type config struct {
 	roles      string   // sign_in.roles as given (shown by /api/v1/config)
 	signIn     string   // sign_in.instance (shown by /api/v1/config)
 	auth       auth.Config
+	metrics    metrics.Config // metrics.listen: the /metrics listener; off when empty
 
 	// report.go: vigia_central and instance_name
 	reportConfig // remove this line with report.go
@@ -126,6 +129,7 @@ func loadConfigFrom(get func(string) string, withAuth bool) (config, error) {
 		instance:   strings.TrimRight(get("REGISTRA_MASTODON_INSTANCE"), "/"),
 		token:      strings.TrimSpace(get("REGISTRA_MASTODON_TOKEN")),
 		visibility: env("REGISTRA_POST_VISIBILITY", "public"),
+		metrics:    metrics.Config{Listen: get("REGISTRA_METRICS_LISTEN")},
 	}
 	c.db = dbTarget(get)
 	c.feedIDBase = strings.TrimRight(get("REGISTRA_FEED_ID_BASE"), "/")
@@ -315,38 +319,39 @@ func main() {
 	if *health {
 		os.Exit(healthcheck())
 	}
+	logkit.Init("registra", version) // one JSON object per line from here on (goweb 0018)
 	// an UPDATES_* name first: UPDATES_DB left behind would otherwise open a SQLite file
 	if err := checkOldNames(os.Environ()); err != nil {
-		log.Fatal(err)
+		logkit.Fatal(err)
 	}
 	// the database first (only the environment says where): registra.yaml's last good copy lives there
 	st, err := openStore(dbTarget(os.Getenv))
 	if err != nil {
-		log.Fatal(err)
+		logkit.Fatal(err)
 	}
 	defer st.Close()
 	if os.Getenv("REGISTRA_CONFIG") == "" {
-		log.Fatal("REGISTRA_CONFIG is required: the path of registra.yaml, which holds every setting that is not a secret (config.example.yaml)")
+		logkit.Fatal(errors.New("REGISTRA_CONFIG is required: the path of registra.yaml, which holds every setting that is not a secret (config.example.yaml)"))
 	}
 	cf, err := openConfigFile(st)
 	if err != nil {
-		log.Fatal(err)
+		logkit.Fatal(err)
 	}
 	if err := checkEnv(cf.settings(), os.LookupEnv); err != nil {
-		log.Fatal(err)
+		logkit.Fatal(err)
 	}
 	cfg, err := loadConfigFrom(cf.settings().over(os.Getenv), true)
 	if err != nil {
-		log.Fatal(fileError(err))
+		logkit.Fatal(fileError(err))
 	}
 	linkDomains = cfg.links // read by validate; set once, before serving (a change waits for a restart)
 	tmpl, err := parseTemplates()
 	if err != nil {
-		log.Fatal(err)
+		logkit.Fatal(err)
 	}
 	s, err := newServer(cfg, st, tmpl)
 	if err != nil {
-		log.Fatal(err)
+		logkit.Fatal(err)
 	}
 	s.file = cf
 	if cf.rl != nil {
@@ -357,9 +362,10 @@ func main() {
 			log.Printf("config: %s (%s), sets %s", status.Path, status.Digest, strings.Join(cf.settings().keys(), ", "))
 		}
 	}
+	m := s.newMetrics()
 	srv := &http.Server{
 		Addr:              cfg.listen,
-		Handler:           s.routes(),
+		Handler:           m.HTTP(s.routes()),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      30 * time.Second, // the Mastodon post has 20 s of it
@@ -370,7 +376,7 @@ func main() {
 	defer stop()
 	for _, start := range serveStarts { // optional parts (report.go)
 		if err := start(ctx, cfg, st); err != nil {
-			log.Fatal(err)
+			logkit.Fatal(err)
 		}
 	}
 	if cf.rl != nil {
@@ -384,9 +390,12 @@ func main() {
 			log.Printf("shutdown: %v", err)
 		}
 	}()
+	if err := m.Start(ctx, cfg.metrics.Listen); err != nil {
+		logkit.Fatal(err)
+	}
 	log.Printf("registra %s listening on %s (posting %s)", version, cfg.listen, map[bool]string{true: "on", false: "off"}[s.masto.enabled()])
 	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-		log.Fatal(err)
+		logkit.Fatal(err)
 	}
 }
 

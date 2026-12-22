@@ -179,6 +179,9 @@ func newFixture(t *testing.T, posting bool) *fixture {
 		t.Fatal(err)
 	}
 	s.now = func() time.Time { return time.Date(2026, 11, 22, 15, 0, 0, 0, time.UTC) }
+	// a request with a token records its last use in the background: wait for that write
+	// before TempDir removes the directory (registered after TempDir, so it runs first)
+	t.Cleanup(s.tokens.Wait)
 	return &fixture{t: t, s: s, h: s.routes(), masto: fm, tokens: s.tokens}
 }
 
