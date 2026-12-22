@@ -14,7 +14,7 @@ stages: [security, test, build]
 
 test:
   stage: test
-  image: golang:1.26-alpine
+  image: golang:1.27-alpine
   # the store's tests run on SQLite and again on PostgreSQL (decision 0006)
   services:
     - name: postgres:17-alpine
