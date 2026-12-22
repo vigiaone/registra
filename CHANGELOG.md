@@ -3,6 +3,42 @@
 All notable changes to updates. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/updates:<version>-<build>`.
 
+## 0.12.0 — 2026-12-21
+
+### Breaking
+- **Settings come only from `registra.yaml`; the environment holds secrets**
+  ([decision 0010](docs/decisions/0010-settings-only-in-the-file.md)). The variables are no
+  longer a fallback: a key the file leaves out takes its default. The server needs
+  `UPDATES_CONFIG`. A former setting variable still in the environment (`UPDATES_BASE_URL`,
+  `UPDATES_ROLES`, `UPDATES_TRUSTED_PROXIES`, `UPDATES_AUTH_CONFIG`, ...) stops the start with a
+  message that names each variable and the key that replaces it (never its value). The
+  environment keeps only `UPDATES_LISTEN`, `UPDATES_DATA_DIR`, `UPDATES_DB`, `UPDATES_CONFIG`,
+  `UPDATES_SECRET`, `UPDATES_CLIENT_SECRET`, `UPDATES_MASTODON_TOKEN` and the variables a
+  `*_env` key names (`vigia_central.token_env`, the providers file's `client_id_env` and
+  `client_secret_env`).
+- goweb's other sign-in variables (`UPDATES_AUTH`, `UPDATES_SESSION_TTL`,
+  `UPDATES_GLOBAL_ADMINS`, `UPDATES_OIDC_*`) are refused too: say those things in the providers
+  file (`sign_in.providers_file`).
+
+### Added
+- New `registra.yaml` keys for what was only a variable: `trusted_proxies`
+  (`UPDATES_TRUSTED_PROXIES`), `sign_in.client_id` (`UPDATES_CLIENT_ID`; the secret stays in
+  `UPDATES_CLIENT_SECRET`), `sign_in.providers_file` (`UPDATES_AUTH_CONFIG`; the provider ids in
+  that file don't change), `sign_in.sessions_file` (`UPDATES_SESSIONS_FILE`) and `instance_name`
+  (`UPDATES_INSTANCE_NAME`).
+- `docker-compose.yml` mounts `./config` and sets `UPDATES_CONFIG=/config/registra.yaml`;
+  `registra.env.example` lists only the secrets.
+
+### Upgrading
+1. Move every setting variable into `registra.yaml` (the README's Settings table maps each
+   variable to its key). Start 0.12.0 once with the old environment if you are unsure: the
+   refusal lists exactly what to move.
+2. Remove those variables from the environment. Keep `UPDATES_CLIENT_ID` only if your providers
+   file names it in `client_id_env`; otherwise move it to `sign_in.client_id`.
+3. Restart. `GET /api/v1/config` shows the keys the file sets.
+4. A file with the new keys is refused by 0.11.x (unknown key), so write it together with the
+   new image, not before.
+
 ## 0.11.3 — 2026-12-21
 
 ### Changed

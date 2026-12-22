@@ -2,7 +2,8 @@
 # tokens. There is no worker: the server does everything (decision 0009). Step by step: README > Install.
 #
 #   cp .env.example .env                  # database passwords, image, port (this file reads it)
-#   cp registra.env.example registra.env  # the app's settings: URL, secret, Mastodon
+#   cp registra.env.example registra.env  # the app's secrets
+#   mkdir -p config && cp config.example.yaml config/registra.yaml   # every other setting
 #   docker compose up -d
 #
 # Put it behind your HTTPS reverse proxy on 127.0.0.1:8080 (the sign-in cookie needs HTTPS).
@@ -17,10 +18,10 @@ services:
       # built from .env, so the password lives in one place
       UPDATES_DB: postgres://registra:${REGISTRA_DB_PASSWORD:?set REGISTRA_DB_PASSWORD in .env}@postgres:5432/registra?sslmode=disable
       UPDATES_DATA_DIR: /data
+      UPDATES_CONFIG: /config/registra.yaml
     volumes:
       - ./data/registra:/data   # the draft tokens and the sessions ended by sign-out
-      # registra.yaml (optional): mount its directory and set UPDATES_CONFIG=/config/registra.yaml
-      # - ./config:/config:ro
+      - ./config:/config:ro     # registra.yaml: the directory, so a file replaced by mv is seen
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]

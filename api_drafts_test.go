@@ -132,9 +132,11 @@ func TestAPIOwnDrafts(t *testing.T) {
 // TestDraftAPIFailuresCountPerClient: behind the proxy, five bad tokens from one client must
 // not lock the other agents out (they all arrive from the proxy's address).
 func TestDraftAPIFailuresCountPerClient(t *testing.T) {
-	cfg, err := loadConfigFrom(func(k string) string {
-		return map[string]string{"UPDATES_DATA": t.TempDir(), "UPDATES_TRUSTED_PROXIES": "192.0.2.1"}[k]
-	}, false)
+	fs, err := parseConfigFile([]byte("trusted_proxies: [192.0.2.1]\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := loadConfigFrom(fs.over(func(string) string { return "" }), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -146,7 +148,7 @@ func TestDraftAPIFailuresCountPerClient(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(s.tokens.TrustedProxies) != 1 {
-		t.Fatalf("UPDATES_TRUSTED_PROXIES not passed to the draft tokens: %v", s.tokens.TrustedProxies)
+		t.Fatalf("trusted_proxies not passed to the draft tokens: %v", s.tokens.TrustedProxies)
 	}
 	f.s.tokens.TrustedProxies = s.tokens.TrustedProxies
 	good := f.token()

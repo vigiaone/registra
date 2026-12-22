@@ -37,7 +37,7 @@ publish:
 - **Publish to the site and Mastodon**: posts the previewed text on the official account and
   publishes the round. The text is the house format (`## Bolha Updates`, `## GCN Updates`, the
   address in a sub-item, the vaults without one), a link to the round and the hashtags of
-  `UPDATES_POST_TAGS`.
+  `posting.tags`.
 - **Publish to the site only**, or **Discard**.
 - **Retract** a published round (listed under "Recently published" on the drafts page): it
   leaves every public page and feed and its post is deleted; the record stays on the drafts page
@@ -70,12 +70,13 @@ Know two things this app does its own way before you install it:
   (`toot.go`).
 
 An item's address (`url`) may be any host name; to allow only your own domains, set
-`UPDATES_LINK_DOMAINS`.
+`link_domains` in `registra.yaml`.
 
 ```sh
 git clone https://gitlab.gutocarvalho.net/open/vigia/registra.git && cd registra
 cp .env.example .env                  # database passwords, image, port: read by docker compose
-cp registra.env.example registra.env  # registra's settings: filled in steps 2 and 3
+cp registra.env.example registra.env  # registra's secrets: filled in steps 2 and 3
+mkdir -p config && cp config.example.yaml config/registra.yaml   # every other setting
 ```
 
 Fill `.env`. Make each password with `openssl rand -hex 24`.
@@ -86,8 +87,8 @@ All of this happens on the instance, signed in as an admin.
 
 **a. The team's roles.** In *Administration → Roles*, the roles of the people who handle releases
 (a stock instance has Owner, Admin and Moderator) are already there or you create them. Signing in
-only reads the role's name, so a role needs no permission for registra. In `registra.env`,
-`UPDATES_ROLES` lists the roles that sign in, spelled exactly as the instance spells them, each
+only reads the role's name, so a role needs no permission for registra. In `registra.yaml`,
+`sign_in.roles` lists the roles that sign in, spelled exactly as the instance spells them, each
 with its level:
 
 | Level | Can |
@@ -95,7 +96,7 @@ with its level:
 | `admin`, `editor` | see, edit and create drafts, publish, retract |
 | no level (viewer) | see the drafts and the recently published |
 
-For example `UPDATES_ROLES=Owner=admin,Admin=editor,Moderator`. An account whose role is not
+For example `roles: [Owner=admin, Admin=editor, Moderator]`. An account whose role is not
 listed cannot sign in.
 
 **b. The sign-in app.** Register it once (the answer has `client_id` and `client_secret`):
@@ -106,8 +107,9 @@ curl -F client_name=registra -F scopes=profile \
   https://example.social/api/v1/apps
 ```
 
-Put them in `UPDATES_CLIENT_ID` and `UPDATES_CLIENT_SECRET`, with `UPDATES_INSTANCE` and
-`UPDATES_BASE_URL`. The token a sign-in gets is used once, to read the role, and then revoked.
+Put the id in `sign_in.client_id` (with `sign_in.instance` and `base_url`, all in
+`registra.yaml`) and the secret in `UPDATES_CLIENT_SECRET` (`registra.env`). The token a
+sign-in gets is used once, to read the role, and then revoked.
 
 **c. The posting account** (optional). It gets the posts, and registra deletes a post when a
 round is retracted:
@@ -115,26 +117,26 @@ round is retracted:
 2. In its *Preferences → Profile*, mark it as a bot. It needs no role.
 3. Signed in as that account, make an application in *Preferences → Development → New
    application* with only the scopes in the table below.
-4. Open the application and copy "Your access token" to `UPDATES_MASTODON_TOKEN`, with the
-   account's instance in `UPDATES_MASTODON_INSTANCE` (required with a token: registra won't
-   start without it).
+4. Open the application and copy "Your access token" to `UPDATES_MASTODON_TOKEN`
+   (`registra.env`), with the account's instance in `posting.instance` (`registra.yaml`; required
+   with a token: registra won't start without it).
 
-Set `UPDATES_MAX_CHARS` to the instance's post limit (500 on a stock Mastodon): a draft that
+Set `posting.max_chars` to the instance's post limit (500 on a stock Mastodon): a draft that
 would make a longer post is refused.
 
 | Token | Scopes | Account | For | Required |
 |---|---|---|---|---|
-| `UPDATES_CLIENT_ID` + `UPDATES_CLIENT_SECRET` | `profile` | the sign-in app (no account) | the team's sign-in | yes |
+| `sign_in.client_id` + `UPDATES_CLIENT_SECRET` | `profile` | the sign-in app (no account) | the team's sign-in | yes |
 | `UPDATES_MASTODON_TOKEN` | `read:accounts read:statuses write:statuses` | the posting account | posting a round; deleting its post on retract; after an interrupted post, looking for it among the account's latest posts before posting again | no: empty means site only |
 | draft token (`registra token add`, step 3) | `drafts:write` (registra's own) | none: kept by registra in `/data` | agents send, see, change and discard their own drafts | to use the draft API |
-| `VIGIA_CENTRAL_TOKEN` (named by `UPDATES_VIGIA_CENTRAL_TOKEN_ENV`) | the platform's | none | sending published rounds to a central platform | no |
+| `VIGIA_CENTRAL_TOKEN` (named by `vigia_central.token_env`) | the platform's | none | sending published rounds to a central platform | no |
 
 **d. Test the tokens** before going on:
 
 ```sh
 # the sign-in app: 200 and an access_token (401 invalid_client: wrong id or secret)
 curl -s -w '\n%{http_code}\n' -F grant_type=client_credentials -F scope=profile \
-  -F client_id="$UPDATES_CLIENT_ID" -F client_secret="$UPDATES_CLIENT_SECRET" \
+  -F client_id="<sign_in.client_id>" -F client_secret="$UPDATES_CLIENT_SECRET" \
   https://example.social/oauth/token
 # the posting token: 200 and the posting account (401: wrong token)
 curl -s -H "Authorization: Bearer $UPDATES_MASTODON_TOKEN" \
@@ -148,7 +150,8 @@ curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $UPDATES_MAST
 
 ### 3. Start
 
-Fill in the rest of `registra.env` (`UPDATES_SECRET` with `openssl rand -hex 32`), then:
+Fill in the rest of `registra.env` (`UPDATES_SECRET` with `openssl rand -hex 32`) and of
+`config/registra.yaml`, then:
 
 ```sh
 docker compose up -d
@@ -159,7 +162,7 @@ curl -s http://127.0.0.1:8080/api/v1/health      # "status": "ok", with the data
 
 PostgreSQL creates the `registra` database and its role on first boot (`contrib/initdb`), and
 registra applies its own migrations at start. Point your HTTPS reverse proxy at `127.0.0.1:8080`
-for `UPDATES_BASE_URL`, and set `UPDATES_TRUSTED_PROXIES` to the address it connects from, as the
+for `base_url`, and set `trusted_proxies` to the address it connects from, as the
 container sees it (with the proxy on the same host, the compose network's gateway). Then:
 1. Open the site, and `/api-docs` for the API.
 2. Sign in with a team account (`/login`) and open `/drafts`.
@@ -182,48 +185,62 @@ checkout instead, `docker build --build-arg BUILD=local -t registra:local .` and
 
 ### Settings
 
-Every setting is in [`registra.env.example`](registra.env.example), commented;
-`docker-compose.yml` builds the database address from `.env`
-([`.env.example`](.env.example)). The image is distroless, runs as nonroot (65532) with a
-read-only filesystem; `/data` (`./data/registra`) holds the draft tokens.
+**Every setting that is not a secret is in `registra.yaml`**
+([example](config.example.yaml), commented; decisions
+[0007](docs/decisions/0007-yaml-settings.md) and [0010](docs/decisions/0010-settings-only-in-the-file.md)),
+named by `UPDATES_CONFIG` (`docker-compose.yml` mounts `./config` and sets it). The server does
+not start without it. Unknown keys are refused, so a secret pasted in the file is refused too.
+The file is read again every 30 s: the posting settings change at once, the others on restart
+(`GET /api/v1/config` lists them); a file that does not load is refused and the last good one
+stays. The image is distroless, runs as nonroot (65532) with a read-only filesystem; `/data`
+(`./data/registra`) holds the draft tokens.
 
-The global settings can also go in `registra.yaml`
-([example](config.example.yaml), [decision 0007](docs/decisions/0007-yaml-settings.md)), named
-by `UPDATES_CONFIG` (mount its directory: see the comment in `docker-compose.yml`); each key
-stands for one variable below and wins over it. Secrets and where the process runs stay in the
-environment. The file is read again every 30 s: the posting settings change at once, the others
-on restart (`GET /api/v1/config` lists them); a file that does not load is refused and the last
-good one stays.
+**The environment holds only these** ([`registra.env.example`](registra.env.example);
+`docker-compose.yml` builds the database address from [`.env`](.env.example)). A former setting
+variable (`UPDATES_BASE_URL`, `UPDATES_ROLES`, `UPDATES_TRUSTED_PROXIES`, ...) set there refuses
+the start, naming the variable and the key that replaces it.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `UPDATES_CONFIG` | | the path of `registra.yaml` (mount its directory: the file is replaced, not edited) |
+| `UPDATES_CONFIG` | | the path of `registra.yaml` (mount its directory: the file is replaced, not edited); required by the server |
 | `UPDATES_LISTEN` | `:8080` | address to listen on; the healthcheck follows it |
-| `UPDATES_LANG` | `pt` | language when the browser asks for neither pt nor en; the feeds' language |
-| `UPDATES_FAMILY` | `bolha` | the look: `bolha` (yellow) or `gcn` (red) |
 | `UPDATES_DATA_DIR` | `data` (`/data` in the image) | the draft tokens, the sessions ended by sign-out, and the SQLite file when `UPDATES_DB` is not set |
 | `UPDATES_DB` | `<UPDATES_DATA_DIR>/updates.db` | the database: a `postgres://` DSN (set by the compose file) or a SQLite file |
-| `UPDATES_BASE_URL`, `UPDATES_SECRET` | | sign-in (goweb): public URL, 32+ character secret |
-| `UPDATES_INSTANCE`, `UPDATES_CLIENT_ID`, `UPDATES_CLIENT_SECRET`, `UPDATES_ROLES` | | the Mastodon app for sign-in and the roles that sign in |
-| `UPDATES_SESSIONS_FILE` | `<UPDATES_DATA_DIR>/sessions.json` | the sessions ended by sign-out, so a copied cookie stays refused after a restart |
-| `UPDATES_MASTODON_INSTANCE` | | where the posting account lives (an https URL); required with a token and for `import-mastodon` |
+| `UPDATES_SECRET` | | signs the sign-in cookies, 32+ characters |
+| `UPDATES_CLIENT_SECRET` | | the sign-in app's secret (its id is `sign_in.client_id`) |
 | `UPDATES_MASTODON_TOKEN` | | the posting account's token; empty = posting off |
-| `UPDATES_POST_VISIBILITY` | `public` | `public`, `unlisted`, `private` or `direct` |
-| `UPDATES_FEED_ID_BASE` | | base of the feed entry ids, when it must stay on an older domain |
-| `UPDATES_LINK_DOMAINS` | empty | the only domains an item's address may be on, comma separated, each with its subdomains; empty = any host name (never an IP address). Read at start |
-| `UPDATES_POST_TAGS` | | hashtags that close every post, such as `#releases`; empty = none |
-| `UPDATES_MAX_CHARS` | `2400` | the instance's post limit (500 on a stock Mastodon) |
-| `UPDATES_TRUSTED_PROXIES` | empty | whose `X-Forwarded-For` the draft API's failure limit believes: the address the edge connects from, as the container sees it (without it every caller behind the proxy shares one address) |
-| `UPDATES_VIGIA_CENTRAL_URL`, `UPDATES_VIGIA_CENTRAL_TOKEN_ENV`, `UPDATES_INSTANCE_NAME` | | optional: send the published rounds to a central platform |
+| the variables a `*_env` key names | | `vigia_central.token_env` (e.g. `VIGIA_CENTRAL_TOKEN`); `client_id_env` and `client_secret_env` in the providers file |
+
+| `registra.yaml` key | Default | Meaning (the variable it replaced) |
+|---|---|---|
+| `base_url` | | the public URL, https (`UPDATES_BASE_URL`); required by the server |
+| `lang` | `pt` | language when the browser asks for neither pt nor en; the feeds' language (`UPDATES_LANG`) |
+| `family` | `bolha` | the look: `bolha` (yellow) or `gcn` (red) (`UPDATES_FAMILY`) |
+| `feed_id_base` | | base of the feed entry ids, when it must stay on an older domain (`UPDATES_FEED_ID_BASE`) |
+| `link_domains` | any | the only domains an item's address may be on, each with its subdomains; left out = any host name, never an IP address; read at start (`UPDATES_LINK_DOMAINS`) |
+| `trusted_proxies` | none | whose `X-Forwarded-For` the draft API's failure limit believes: the address the edge connects from, as the container sees it; without it every caller behind the proxy shares one address (`UPDATES_TRUSTED_PROXIES`) |
+| `sign_in.instance`, `sign_in.client_id`, `sign_in.roles` | | the Mastodon instance and app for sign-in, and the roles that sign in (`UPDATES_INSTANCE`, `UPDATES_CLIENT_ID`, `UPDATES_ROLES`) |
+| `sign_in.providers_file` | | goweb's providers file, instead of the three above: several providers, OIDC (`UPDATES_AUTH_CONFIG`). Its ids name the owners of sessions and tokens: never change them |
+| `sign_in.sessions_file` | `<UPDATES_DATA_DIR>/sessions.json` | the sessions ended by sign-out, so a copied cookie stays refused after a restart (`UPDATES_SESSIONS_FILE`) |
+| `posting.instance` | | where the posting account lives (https); required with a token and for `import-mastodon` (`UPDATES_MASTODON_INSTANCE`) |
+| `posting.visibility` | `public` | `public`, `unlisted`, `private` or `direct` (`UPDATES_POST_VISIBILITY`) |
+| `posting.tags` | none | hashtags that close every post, such as `#releases` (`UPDATES_POST_TAGS`) |
+| `posting.max_chars` | `2400` | the instance's post limit, 500 on a stock Mastodon (`UPDATES_MAX_CHARS`) |
+| `vigia_central.url`, `vigia_central.token_env`, `instance_name` | | optional: send the published rounds to a central platform (`UPDATES_VIGIA_CENTRAL_URL`, `UPDATES_VIGIA_CENTRAL_TOKEN_ENV`, `UPDATES_INSTANCE_NAME`) |
+
+goweb's other sign-in variables (`UPDATES_AUTH`, `UPDATES_SESSION_TTL`, `UPDATES_GLOBAL_ADMINS`,
+`UPDATES_OIDC_*`, `UPDATES_USERS_FILE`, `UPDATES_TOTP_LEVEL`) are refused too: say those things
+in the providers file.
 
 ### Other ways to run
 
 **Kubernetes.** Run the image (`registry.gutocarvalho.net/images/registra`) as a Deployment with
-a volume at `/data`, the settings in a Secret given through `envFrom`, `UPDATES_DB` pointing at a
+a volume at `/data`, `registra.yaml` in a ConfigMap mounted as a directory (`UPDATES_CONFIG`), the
+secrets in a Secret given through `envFrom`, `UPDATES_DB` pointing at a
 PostgreSQL database the app's role owns, and your ingress terminating TLS.
 
-**From source.** `go build -o registra .`, then run `./registra` with the variables of
-`registra.env.example` set. Without `UPDATES_DB` it keeps everything in a SQLite file in
+**From source.** `go build -o registra .`, then run `./registra` with `UPDATES_CONFIG` naming a
+`registra.yaml` and the secrets of `registra.env.example` set. Without `UPDATES_DB` it keeps everything in a SQLite file in
 `UPDATES_DATA_DIR` ([decision 0002](docs/decisions/0002-sqlite-rounds.md)): fine for a small
 install; `registra import-sqlite` moves it to PostgreSQL later.
 
@@ -278,7 +295,7 @@ RFC 3339 UTC.
 A draft is `{"note", "note_en", "items": [...]}`. Fields per item: `app` (a slug that groups the
 history), `name`, `component` (a part of a multi-part app), `family` (`bolha`, `gcn`, `both`),
 `from`, `to`, `level` (`patch`, `minor`, `major`, `rebuild`; computed from the versions when left
-out), `security`, `note`, `note_en`, `url` (the host, without `https://`; on `UPDATES_LINK_DOMAINS` when set),
+out), `security`, `note`, `note_en`, `url` (the host, without `https://`; on `link_domains` when set),
 `upstream` (https). The answer (201) has the round's `id`, its draft page (`url`) and the
 `preview` of the post, with `chars` and `max`.
 
@@ -297,7 +314,7 @@ answer carries `version`; error bodies don't. An unknown path under `/api/` answ
 | 404 | `not_found` | No such published round or app, or a round this token did not create |
 | 405 | `method_not_allowed` | The path exists with another method |
 | 409 | `not_a_draft` | The round is no longer a draft (`status` says what it is) |
-| 422 | `invalid`, `too_long` | A field is wrong (`fields`, `item` counts from 0; a `url` off `UPDATES_LINK_DOMAINS` is `invalid`), or the post would pass `UPDATES_MAX_CHARS` (`chars`, `max`) |
+| 422 | `invalid`, `too_long` | A field is wrong (`fields`, `item` counts from 0; a `url` off `link_domains` is `invalid`), or the post would pass `posting.max_chars` (`chars`, `max`) |
 | 429 | `too_many_drafts`, `too_many_rounds`, `too_many_attempts` | 20 drafts already waiting for this token, the day's round ids used up, or repeated bad tokens from one address |
 | 500 | `internal` | Logged by registra; the answer carries no detail |
 | 503 | | `/api/v1/health` with a check down |
@@ -373,7 +390,7 @@ and timelines):
 
 - the post's text equals the three posts published on 2026-11-22, byte for byte;
 - validation of everything a post carries (mentions, hashtags, Markdown, numbered lists,
-  lookalike letters, line breaks, versions, hosts outside `UPDATES_LINK_DOMAINS`, https links, the vaults'
+  lookalike letters, line breaks, versions, hosts outside `link_domains`, https links, the vaults'
   rule, limits), and the cap of open drafts per token;
 - drafts, interrupted posts, discarded and retracted rounds never appear on a public page or feed;
 - retracting: CSRF and confirmation required, viewers and drafts refused; the post is deleted

@@ -1,6 +1,6 @@
 # 0007. Global settings in registra.yaml; the screen is for publishing and finding
 
-- Status: Accepted
+- Status: Accepted; its fallback to the variables superseded by [0010](0010-settings-only-in-the-file.md)
 - Date: 2026-12-17
 
 ## Context
@@ -27,7 +27,8 @@ rarely. Its screen is for publishing drafts and finding past versions.
   logged with the reason, and the last good one stays.
 - `GET /api/v1/config` is public, like the site: the settings in force and the file's state,
   never why a file was refused.
-- Without `UPDATES_CONFIG` the app runs on the variables as before.
+- Without `UPDATES_CONFIG` the app runs on the variables as before. (Superseded by 0010: since
+  0.12.0 settings come only from the file, and a setting variable refuses the start.)
 
 ## Consequences
 

@@ -438,49 +438,50 @@ func TestHealthURL(t *testing.T) {
 	}
 }
 
+// TestConfig: the defaults and the checks, read as loadConfigFrom reads them (registra.yaml's
+// values by variable name, fileSettings.over).
 func TestConfig(t *testing.T) {
-	for _, k := range []string{"LISTEN", "LANG", "FAMILY", "MASTODON_INSTANCE", "MASTODON_TOKEN", "POST_VISIBILITY", "POST_TAGS", "MAX_CHARS", "LINK_DOMAINS"} {
-		t.Setenv("UPDATES_"+k, "")
+	set := map[string]string{}
+	load := func(withAuth bool) (config, error) {
+		return loadConfigFrom(func(k string) string { return set[k] }, withAuth)
 	}
-	c, err := loadConfig(false)
+	c, err := load(false)
 	if err != nil || c.listen != ":8080" || c.lang != "pt" || c.family != "bolha" || c.maxChars != 2400 || c.visibility != "public" || c.token != "" || c.tags != "" ||
 		c.instance != "" || c.links != nil {
 		t.Fatalf("defaults: %+v %v", c, err)
 	}
 	// posting needs to know where: a token without an instance does not start, and says why
-	t.Setenv("UPDATES_MASTODON_TOKEN", "tok")
-	if _, err := loadConfig(false); err == nil || !strings.Contains(err.Error(), "UPDATES_MASTODON_INSTANCE is required") || strings.Contains(err.Error(), "tok") {
+	set["UPDATES_MASTODON_TOKEN"] = "tok"
+	if _, err := load(false); err == nil || !strings.Contains(fileError(err).Error(), "posting.instance is required") || strings.Contains(err.Error(), "tok") {
 		t.Fatalf("token without instance: %v", err)
 	}
-	t.Setenv("UPDATES_MASTODON_INSTANCE", "https://example.social/")
-	if c, err := loadConfig(false); err != nil || c.instance != "https://example.social" {
+	set["UPDATES_MASTODON_INSTANCE"] = "https://example.social/"
+	if c, err := load(false); err != nil || c.instance != "https://example.social" {
 		t.Fatalf("instance: %q %v", c.instance, err)
 	}
-	t.Setenv("UPDATES_MASTODON_TOKEN", "")
-	t.Setenv("UPDATES_MASTODON_INSTANCE", "")
-	t.Setenv("UPDATES_LINK_DOMAINS", "example.org,example.net")
-	if c, err := loadConfig(false); err != nil || strings.Join(c.links, " ") != "example.org example.net" {
+	clear(set)
+	set["UPDATES_LINK_DOMAINS"] = "example.org,example.net"
+	if c, err := load(false); err != nil || strings.Join(c.links, " ") != "example.org example.net" {
 		t.Fatalf("link domains: %v %v", c.links, err)
 	}
-	t.Setenv("UPDATES_LINK_DOMAINS", "")
+	clear(set)
 	for k, v := range map[string]string{"UPDATES_FAMILY": "rabi", "UPDATES_LISTEN": "8080", "UPDATES_LANG": "de",
 		"UPDATES_MASTODON_INSTANCE": "http://bolha.us", "UPDATES_POST_VISIBILITY": "everyone", "UPDATES_MAX_CHARS": "10", "UPDATES_POST_TAGS": "bolhaverso",
-		"UPDATES_LINK_DOMAINS": "https://example.org"} {
+		"UPDATES_LINK_DOMAINS": "https://example.org", "UPDATES_TRUSTED_PROXIES": "not-an-address"} {
 		t.Run(k, func(t *testing.T) {
-			t.Setenv(k, v)
-			if _, err := loadConfig(false); err == nil {
+			set := map[string]string{k: v}
+			if _, err := loadConfigFrom(func(k string) string { return set[k] }, false); err == nil {
 				t.Fatalf("%s=%s accepted", k, v)
 			}
 		})
 	}
-	t.Setenv("UPDATES_POST_TAGS", "#bolhaverso, #fediverso")
-	if c, err := loadConfig(false); err != nil || c.tags != "#bolhaverso #fediverso" {
+	set["UPDATES_POST_TAGS"] = "#bolhaverso, #fediverso"
+	if c, err := load(false); err != nil || c.tags != "#bolhaverso #fediverso" {
 		t.Fatalf("tags: %q %v", c.tags, err)
 	}
-	t.Setenv("UPDATES_POST_TAGS", "")
-	t.Setenv("UPDATES_BASE_URL", "")
-	if _, err := loadConfig(true); err == nil {
-		t.Fatal("the server started without UPDATES_BASE_URL")
+	clear(set)
+	if _, err := load(true); err == nil || !strings.Contains(fileError(err).Error(), "base_url is required") {
+		t.Fatalf("the server started without base_url: %v", err)
 	}
 }
 

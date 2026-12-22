@@ -25,22 +25,27 @@ func TestLogoutEndsTheSession(t *testing.T) {
 
 // TestSessionsFileInDataDir: the ended sessions are kept in <UPDATES_DATA_DIR>/sessions.json,
 // on the volume the draft tokens use, so they stay ended after a restart;
-// UPDATES_SESSIONS_FILE moves it.
+// sign_in.sessions_file moves it.
 func TestSessionsFileInDataDir(t *testing.T) {
 	dir := t.TempDir()
-	env := map[string]string{"UPDATES_DATA_DIR": dir, "UPDATES_BASE_URL": "https://updates.test",
-		"UPDATES_SECRET": strings.Repeat("s", 32), "UPDATES_INSTANCE": "https://example.social",
-		"UPDATES_CLIENT_ID": "id", "UPDATES_CLIENT_SECRET": "secret", "UPDATES_ROLES": "Owner=admin"}
-	get := func(k string) string { return env[k] }
-	c, err := loadConfigFrom(get, true)
+	env := map[string]string{"UPDATES_DATA_DIR": dir, "UPDATES_SECRET": strings.Repeat("s", 32), "UPDATES_CLIENT_SECRET": "secret"}
+	doc := "base_url: https://updates.test\nsign_in:\n  instance: https://example.social\n  client_id: id\n  roles: [Owner=admin]\n"
+	load := func(doc string) (config, error) {
+		f, err := parseConfigFile([]byte(doc))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return loadConfigFrom(f.over(func(k string) string { return env[k] }), true)
+	}
+	c, err := load(doc)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if want := filepath.Join(dir, "sessions.json"); c.auth.SessionsFile != want {
 		t.Fatalf("sessions file: %q, want %q", c.auth.SessionsFile, want)
 	}
-	env["UPDATES_SESSIONS_FILE"] = filepath.Join(dir, "elsewhere.json")
-	if c, err := loadConfigFrom(get, true); err != nil || c.auth.SessionsFile != env["UPDATES_SESSIONS_FILE"] {
+	other := filepath.Join(dir, "elsewhere.json")
+	if c, err := load(doc + "  sessions_file: " + other + "\n"); err != nil || c.auth.SessionsFile != other {
 		t.Fatalf("override: %q %v", c.auth.SessionsFile, err)
 	}
 }

@@ -1,34 +1,46 @@
-# registra.yaml: the app's global settings (decision 0007). Copy this file to registra.yaml and
-# point UPDATES_CONFIG at it.
-# Every key is optional and stands for one UPDATES_* variable, which it overrides. Secrets are
-# never here: UPDATES_SECRET, UPDATES_CLIENT_ID, UPDATES_CLIENT_SECRET and
-# UPDATES_MASTODON_TOKEN stay in the environment, and so do UPDATES_LISTEN, UPDATES_DATA_DIR
-# and UPDATES_DB. The posting settings change within 30 s; the others on restart.
-# Replace the file atomically (write a copy, then mv) and mount its directory, not the file.
+# registra.yaml: every setting that is not a secret (decisions 0007 and 0010). Copy this file to
+# config/registra.yaml; docker-compose.yml mounts ./config and points UPDATES_CONFIG at it.
+# Since 0.12.0 this file is the only place a setting comes from: a former UPDATES_* setting
+# variable in the environment refuses the start, naming the variable and the key that replaces
+# it. The environment keeps only UPDATES_LISTEN, UPDATES_DATA_DIR, UPDATES_DB, UPDATES_CONFIG,
+# the secrets (UPDATES_SECRET, UPDATES_CLIENT_SECRET, UPDATES_MASTODON_TOKEN) and the variables
+# a *_env key names (registra.env.example). The posting settings change within 30 s; the
+# others on restart. Replace the file atomically (write a copy, then mv) and mount its
+# directory, not the file.
 
-base_url: https://registra.bolha.io      # UPDATES_BASE_URL: the public URL
-lang: pt                                 # UPDATES_LANG: pt or en
-family: gcn                              # UPDATES_FAMILY: gcn (red), the vigia look, or bolha (yellow)
-feed_id_base: https://updates.bolha.io   # UPDATES_FEED_ID_BASE: only after a domain change
-# UPDATES_LINK_DOMAINS: the only domains an item's address may be on (each allows its
-# subdomains); left out, any host name (never an IP address)
+base_url: https://registra.bolha.io      # the public URL (behind HTTPS: the sign-in cookie needs it)
+lang: pt                                 # pt or en: when the browser asks for neither; the feeds' language
+family: gcn                              # gcn (red), the vigia look, or bolha (yellow; the default)
+feed_id_base: https://updates.bolha.io   # only after a domain change (readers see no repeats)
+# the only domains an item's address may be on (each allows its subdomains); left out, any host
+# name (never an IP address)
 link_domains: [bolha.us, bolha.io, bolha.in, gutocarvalho.net, gcn.sh]
+# whose X-Forwarded-For the draft API's failure limit believes: the address your reverse proxy
+# connects from, as the container sees it (with the proxy on the host, the compose network's
+# gateway); left out, every caller behind the proxy shares one address
+trusted_proxies: [172.18.0.1]
 
 sign_in:
-  instance: https://bolha.us             # UPDATES_INSTANCE: where people sign in
-  roles:                                 # UPDATES_ROLES: who signs in, and their level
+  instance: https://bolha.us             # where people sign in (a Mastodon instance)
+  client_id: your-app-client-id          # the sign-in app's id; its secret: UPDATES_CLIENT_SECRET
+  roles:                                 # who signs in, and their level (admin, editor; bare = viewer)
     - Fundador=admin
     - Magos=editor
     - Sábios
     - Protetores
+  # Instead of instance, client_id and roles: goweb's providers file (several providers, OIDC);
+  # it names the variables that hold each client id and secret (client_id_env, client_secret_env).
+  # providers_file: /config/auth.yaml
+  # sessions_file: /data/sessions.json   # the sessions ended by sign-out (default: in the data dir)
 
 posting:
-  instance: https://bolha.us             # UPDATES_MASTODON_INSTANCE: the official account's home
-  visibility: public                     # UPDATES_POST_VISIBILITY: public, unlisted, private, direct
-  tags: ["#bolhaverso"]                  # UPDATES_POST_TAGS: they close every post
-  max_chars: 2400                        # UPDATES_MAX_CHARS: the instance's post limit
+  instance: https://bolha.us             # the official account's home; required with UPDATES_MASTODON_TOKEN
+  visibility: public                     # public, unlisted, private, direct
+  tags: ["#bolhaverso"]                  # they close every post
+  max_chars: 2400                        # the instance's post limit (500 on a stock Mastodon)
 
 # Reporting each public change to a central platform (goweb report), off when left out:
 # vigia_central:
 #   url: https://app.vigia.example
 #   token_env: VIGIA_CENTRAL_TOKEN   # the variable holding the token, never the token
+# instance_name: registra-1          # which installation, for the platform (default: the host name)

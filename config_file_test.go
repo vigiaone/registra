@@ -40,10 +40,12 @@ func TestConfigFileParse(t *testing.T) {
 	if len(f.keys()) != 11 {
 		t.Errorf("keys: %v", f.keys())
 	}
-	// the file wins over the environment, the environment fills the rest
-	env := map[string]string{"UPDATES_LANG": "pt", "UPDATES_LISTEN": ":9000", "UPDATES_MASTODON_TOKEN": "tok"}
+	// settings from the file only (decision 0010): a setting variable is never read, even for
+	// a key the file leaves out; where the app runs and the secrets come from the environment
+	env := map[string]string{"UPDATES_LANG": "pt", "UPDATES_FEED_ID_BASE": "https://elsewhere.example", "UPDATES_LISTEN": ":9000", "UPDATES_MASTODON_TOKEN": "tok"}
+	delete(f, "UPDATES_FEED_ID_BASE")
 	c, err := loadConfigFrom(f.over(func(k string) string { return env[k] }), false)
-	if err != nil || c.lang != "en" || c.listen != ":9000" || c.token != "tok" || c.maxChars != 500 || c.tags != "#bolhaverso #fediverso" ||
+	if err != nil || c.lang != "en" || c.feedIDBase != "" || c.listen != ":9000" || c.token != "tok" || c.maxChars != 500 || c.tags != "#bolhaverso #fediverso" ||
 		strings.Join(c.links, ",") != "bolha.us,gcn.sh" {
 		t.Errorf("over: %+v %v", c, err)
 	}
@@ -68,6 +70,11 @@ func TestConfigFileParse(t *testing.T) {
 		"link_domains: ['a.org, b.org']":   "link_domains",       //
 		"link_domains: [https://a.org]":    "link_domains",       //
 		"lang: '  '":                       "lang: empty",        //
+		"trusted_proxies: ['a, b']":        "trusted_proxies",    //
+		"trusted_proxies: [nonsense]":      "trusted_proxies",    //
+		"sign_in:\n  client_id: ''":        "sign_in.client_id",  //
+		"sign_in:\n  client_secret: abc":   "client_secret",      // the secret stays in UPDATES_CLIENT_SECRET
+		"instance_name: ' '":               "instance_name",      //
 		"lang: pt\n---\nlang: en":          "more than one",      //
 	} {
 		_, err := parseConfigFile([]byte(doc))
@@ -189,7 +196,7 @@ func TestConfigFile(t *testing.T) {
 			t.Errorf("%s = %q, want %q", k, f[k], v)
 		}
 	}
-	// the file goes over the environment (decision 0007): its keys win, the rest stays
+	// settings from the file, secrets from the environment (decision 0010)
 	get := f.over(func(k string) string {
 		return map[string]string{"UPDATES_FAMILY": "bolha", "UPDATES_MASTODON_TOKEN": "tok"}[k]
 	})

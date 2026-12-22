@@ -14,22 +14,33 @@ import (
 	"gitlab.gutocarvalho.net/open/base/goweb/api"
 	"gitlab.gutocarvalho.net/open/base/goweb/auth"
 	"gitlab.gutocarvalho.net/open/base/goweb/confkit"
+	"go.yaml.in/yaml/v3"
 )
 
-// registra.yaml (decision 0007): the app's global settings in one file, written by the
-// pipeline. Each key stands for one UPDATES_* variable and goes through the same checks; a key
-// the file sets wins over the variable. Secrets (the session secret, the sign-in app, the
-// official account's token) are never in the file: an unknown key, a secret included, is
-// refused. Where the app listens, its data directory and its database stay in the environment.
+// registra.yaml (decisions 0007 and 0010): every setting that is not a secret, in one file the
+// pipeline writes, named by UPDATES_CONFIG. Each key stands for one UPDATES_* variable and goes
+// through the same checks (loadConfigFrom, and goweb's auth.FromEnv for the sign-in); since
+// 0.12.0 the file is the only place a setting comes from: a former setting variable in the
+// environment refuses the start, naming the variable and its key (checkEnv). Secrets are never
+// in the file: an unknown key, a secret included, is refused.
+//
+// Only in the environment: where the app listens (UPDATES_LISTEN), its data (UPDATES_DATA_DIR,
+// UPDATES_DB, where the file's last good copy lives), UPDATES_CONFIG, the secrets
+// (UPDATES_SECRET, UPDATES_CLIENT_SECRET, UPDATES_MASTODON_TOKEN) and the variables a *_env key
+// names (vigia_central.token_env; client_id_env and client_secret_env in the providers file).
 //
 //	base_url: https://registra.bolha.io
 //	lang: pt
 //	family: bolha
 //	feed_id_base: https://updates.bolha.io
 //	link_domains: [bolha.us, bolha.io]  # the domains an item's address may be on; left out = any
+//	trusted_proxies: [172.18.0.1]       # whose X-Forwarded-For the draft API's limit believes
 //	sign_in:
 //	  instance: https://bolha.us
+//	  client_id: abc123                 # the Mastodon app's id (its secret: UPDATES_CLIENT_SECRET)
 //	  roles: [Fundador=admin, Magos=editor, Sábios, Protetores]
+//	  providers_file: /config/auth.yaml # goweb's providers file instead of the three above
+//	  sessions_file: /data/sessions.json
 //	posting:
 //	  instance: https://bolha.us
 //	  visibility: public
@@ -38,6 +49,7 @@ import (
 //	vigia_central:                      # optional: send the published rounds to a central platform
 //	  url: https://central.example
 //	  token_env: VIGIA_CENTRAL_TOKEN    # the variable that holds the token, never the token
+//	instance_name: registra-1           # which installation, for the platform
 //
 // The app reads the file again every 30 s. The posting settings (visibility, tags, max_chars)
 // change at once; the others need a restart, and /api/v1/config lists them until then. A file
@@ -50,6 +62,7 @@ type fileConfig struct {
 	Family      *string      `yaml:"family"`
 	FeedIDBase  *string      `yaml:"feed_id_base"`
 	LinkDomains []string     `yaml:"link_domains"`
+	Proxies     []string     `yaml:"trusted_proxies"`
 	SignIn      *fileSignIn  `yaml:"sign_in"`
 	Posting     *filePosting `yaml:"posting"`
 
@@ -62,8 +75,11 @@ type fileConfig struct {
 var fileParses []func(fc fileConfig, f fileSettings) error
 
 type fileSignIn struct {
-	Instance *string  `yaml:"instance"`
-	Roles    []string `yaml:"roles"`
+	Instance      *string  `yaml:"instance"`
+	ClientID      *string  `yaml:"client_id"`
+	Roles         []string `yaml:"roles"`
+	ProvidersFile *string  `yaml:"providers_file"`
+	SessionsFile  *string  `yaml:"sessions_file"`
 }
 
 type filePosting struct {
@@ -80,8 +96,12 @@ var fileKeys = []struct{ key, env string }{
 	{"family", "UPDATES_FAMILY"},
 	{"feed_id_base", "UPDATES_FEED_ID_BASE"},
 	{"link_domains", "UPDATES_LINK_DOMAINS"},
+	{"trusted_proxies", "UPDATES_TRUSTED_PROXIES"},
 	{"sign_in.instance", "UPDATES_INSTANCE"},
+	{"sign_in.client_id", "UPDATES_CLIENT_ID"},
 	{"sign_in.roles", "UPDATES_ROLES"},
+	{"sign_in.providers_file", "UPDATES_AUTH_CONFIG"},
+	{"sign_in.sessions_file", "UPDATES_SESSIONS_FILE"},
 	{"posting.instance", "UPDATES_MASTODON_INSTANCE"},
 	{"posting.visibility", "UPDATES_POST_VISIBILITY"},
 	{"posting.tags", "UPDATES_POST_TAGS"},
@@ -92,17 +112,106 @@ var fileKeys = []struct{ key, env string }{
 // liveKeys change without a restart.
 var liveKeys = []string{"posting.visibility", "posting.tags", "posting.max_chars"}
 
+// noFileKey: goweb sign-in variables registra.yaml has no key for. They were read from the
+// environment before 0.12.0; now the providers file (sign_in.providers_file) says these things.
+var noFileKey = []string{"UPDATES_AUTH", "UPDATES_SESSION_TTL", "UPDATES_GLOBAL_ADMINS",
+	"UPDATES_OIDC_ISSUER", "UPDATES_OIDC_SCOPES", "UPDATES_OIDC_ROLES_CLAIM", "UPDATES_OIDC_ORG_ROLES_CLAIM",
+	"UPDATES_OIDC_ROLES_ORG", "UPDATES_OIDC_END_SESSION", "UPDATES_OIDC_PROMPT", "UPDATES_USERS_FILE", "UPDATES_TOTP_LEVEL"}
+
+// isSetting: a setting variable, which only the file sets (or, without a key, nothing does).
+func isSetting(name string) bool {
+	if slices.Contains(noFileKey, name) {
+		return true
+	}
+	for _, k := range fileKeys {
+		if k.env == name {
+			return true
+		}
+	}
+	return false
+}
+
 // fileSettings are the variables the file sets, by name.
 type fileSettings map[string]string
 
-// over is getenv with the file's values first.
+// over is what loadConfigFrom reads: a setting from the file alone (empty when the file leaves
+// it out), anything else from getenv: where the app runs, the secrets, and the variables a
+// *_env key names (even when one is named like a former setting, as UPDATES_CLIENT_ID by
+// production's providers file).
 func (f fileSettings) over(getenv func(string) string) func(string) string {
+	named := f.envNames()
 	return func(k string) string {
-		if v, ok := f[k]; ok {
-			return v
+		if isSetting(k) && !named[k] {
+			return f[k]
 		}
 		return getenv(k)
 	}
+}
+
+// envNames are the variables the file's *_env keys name: vigia_central.token_env, and
+// client_id_env / client_secret_env in the providers file (read loosely here; auth.FromEnv
+// reads it strictly, so a file it can't read is reported there). A name that is a setting
+// never counts, so no *_env key can move a setting back to the environment; the exception is
+// UPDATES_CLIENT_ID, the sign-in app's id, which providers files name.
+func (f fileSettings) envNames() map[string]bool {
+	out := map[string]bool{}
+	add := func(n string) {
+		if n != "" && (!isSetting(n) || n == "UPDATES_CLIENT_ID") {
+			out[n] = true
+		}
+	}
+	add(f["UPDATES_VIGIA_CENTRAL_TOKEN_ENV"])
+	path := f["UPDATES_AUTH_CONFIG"]
+	if path == "" {
+		return out
+	}
+	data, err := auth.ReadConfigFile(path)
+	if err != nil {
+		return out
+	}
+	var doc struct {
+		Auth struct {
+			Providers []struct {
+				ClientIDEnv     string `yaml:"client_id_env"`
+				ClientSecretEnv string `yaml:"client_secret_env"`
+			} `yaml:"providers"`
+		} `yaml:"auth"`
+	}
+	if yaml.Unmarshal(data, &doc) != nil {
+		return out
+	}
+	for _, p := range doc.Auth.Providers {
+		add(p.ClientIDEnv)
+		add(p.ClientSecretEnv)
+	}
+	return out
+}
+
+// checkEnv refuses a former setting variable in the environment (0.12.0, decision 0010): the
+// file is the only place for it. The message names each variable and where it goes now, never
+// a value. An empty variable counts as unset; one a *_env key names is not a setting.
+func checkEnv(f fileSettings, lookup func(string) (string, bool)) error {
+	named := f.envNames()
+	var found []string
+	set := func(name string) bool {
+		v, ok := lookup(name)
+		return ok && strings.TrimSpace(v) != "" && !named[name]
+	}
+	for _, k := range fileKeys {
+		if set(k.env) {
+			found = append(found, k.env+" -> "+k.key)
+		}
+	}
+	for _, name := range noFileKey {
+		if set(name) {
+			found = append(found, name+" -> the providers file (sign_in.providers_file)")
+		}
+	}
+	if len(found) == 0 {
+		return nil
+	}
+	return fmt.Errorf("settings are read only from registra.yaml (UPDATES_CONFIG) since 0.12.0; remove from the environment and set in the file: %s",
+		strings.Join(found, ", "))
 }
 
 // keys are the file keys it sets, in the file's order.
@@ -145,8 +254,18 @@ func parseConfigFile(data []byte) (fileSettings, error) {
 		}
 		f["UPDATES_LINK_DOMAINS"] = strings.Join(fc.LinkDomains, ",")
 	}
+	if fc.Proxies != nil {
+		for _, p := range fc.Proxies {
+			if strings.ContainsAny(p, " ,") || strings.TrimSpace(p) == "" {
+				errs = append(errs, fmt.Errorf("trusted_proxies: one address or CIDR per entry"))
+				break
+			}
+		}
+		f["UPDATES_TRUSTED_PROXIES"] = strings.Join(fc.Proxies, ",")
+	}
 	if fc.SignIn != nil {
-		errs = append(errs, str("UPDATES_INSTANCE", fc.SignIn.Instance))
+		errs = append(errs, str("UPDATES_INSTANCE", fc.SignIn.Instance), str("UPDATES_CLIENT_ID", fc.SignIn.ClientID),
+			str("UPDATES_AUTH_CONFIG", fc.SignIn.ProvidersFile), str("UPDATES_SESSIONS_FILE", fc.SignIn.SessionsFile))
 		if fc.SignIn.Roles != nil {
 			for _, r := range fc.SignIn.Roles {
 				if strings.Contains(r, ",") || strings.TrimSpace(r) == "" {
@@ -211,16 +330,22 @@ func keyOf(env string) string {
 }
 
 // fileError says a variable's error in the file's words: "UPDATES_LANG must be..." → "lang must be...".
+// Longer names first, so UPDATES_INSTANCE_NAME is not read as UPDATES_INSTANCE.
 func fileError(err error) error {
+	if err == nil {
+		return nil
+	}
 	msg := err.Error()
-	for _, k := range fileKeys {
+	keys := slices.Clone(fileKeys)
+	slices.SortStableFunc(keys, func(a, b struct{ key, env string }) int { return len(b.env) - len(a.env) })
+	for _, k := range keys {
 		msg = strings.ReplaceAll(msg, k.env, k.key)
 	}
 	return fmt.Errorf("%s", msg)
 }
 
 // configFile is the server's view of registra.yaml: the reloader (nil when UPDATES_CONFIG is not
-// set), and the keys changed since start that wait for a restart.
+// set: the commands run on the defaults; the server refuses to start), and the keys changed since start that wait for a restart.
 type configFile struct {
 	rl *confkit.Reloader[fileSettings]
 
@@ -293,7 +418,7 @@ var configSettle time.Duration
 func (s *server) applyConfig(f fileSettings) {
 	c, err := loadConfigFrom(f.over(os.Getenv), false)
 	if err != nil { // parseConfigFile checked the file alone; the mix with the environment failed
-		log.Printf("config: new file not applied: %v", err)
+		log.Printf("config: new file not applied: %v", fileError(err))
 		return
 	}
 	s.setPosting(c)

@@ -36,8 +36,8 @@ var templateFS embed.FS
 //go:embed assets
 var assetFS embed.FS
 
-// config holds every setting. All of them come from UPDATES_* environment variables
-// (see .env.example); nothing is read from disk.
+// config holds every setting: registra.yaml's (config_file.go, decision 0010) and the few the
+// environment holds (where it listens, its data, the secrets).
 type config struct {
 	listen     string         // address to listen on, host:port; ":8080" listens on every address
 	lang       string         // language when the browser asks for neither pt nor en; also the feeds'
@@ -52,12 +52,12 @@ type config struct {
 	visibility string
 	feedIDBase string   // base of the feed entry ids; kept on the first domain so readers see no repeats
 	tags       string   // hashtags that close every post, space separated; empty = none
-	links      []string // UPDATES_LINK_DOMAINS: the domains an item's address may be on; empty = any
-	roles      string   // UPDATES_ROLES as given (shown by /api/v1/config)
-	signIn     string   // UPDATES_INSTANCE (shown by /api/v1/config)
+	links      []string // link_domains: the domains an item's address may be on; empty = any
+	roles      string   // sign_in.roles as given (shown by /api/v1/config)
+	signIn     string   // sign_in.instance (shown by /api/v1/config)
 	auth       auth.Config
 
-	// report.go: vigia_central (UPDATES_VIGIA_CENTRAL_*) and UPDATES_INSTANCE_NAME
+	// report.go: vigia_central and instance_name
 	reportConfig // remove this line with report.go
 }
 
@@ -95,11 +95,10 @@ func dbTarget(get func(string) string) string {
 	return filepath.Join(dir, "updates.db")
 }
 
-// loadConfig reads the settings from the environment alone.
-func loadConfig(withAuth bool) (config, error) { return loadConfigFrom(os.Getenv, withAuth) }
-
-// loadConfigFrom reads the settings through get: the environment, or registra.yaml over it
-// (fileSettings.over, decision 0007). withAuth: the web server needs sign-in; the commands don't.
+// loadConfigFrom reads the settings through get, by their variable names: fileSettings.over
+// gives the file's values for the settings and the environment for the rest (decision 0010).
+// withAuth: the web server needs sign-in; the commands don't. Its errors name variables;
+// fileError says them as the file's keys.
 func loadConfigFrom(get func(string) string, withAuth bool) (config, error) {
 	env := func(key, fallback string) string {
 		if v := get(key); v != "" {
@@ -173,13 +172,12 @@ func loadConfigFrom(get func(string) string, withAuth bool) (config, error) {
 	return c, nil
 }
 
-// noLocalAccounts refuses goweb's local accounts (UPDATES_AUTH=local, or a local provider in
-// UPDATES_AUTH_CONFIG). registra signs people in through Mastodon or OIDC only: it has no
+// noLocalAccounts refuses goweb's local accounts (a local provider in the providers file). registra signs people in through Mastodon or OIDC only: it has no
 // command to create local users, and nothing would end an account's tokens with it.
 func noLocalAccounts(c auth.Config) error {
 	for _, p := range append([]auth.Provider{c.Provider}, c.Providers...) {
 		if _, ok := p.(*auth.Local); ok {
-			return fmt.Errorf("UPDATES_AUTH, UPDATES_AUTH_CONFIG: local accounts are not supported here; sign in with mastodon or oidc")
+			return fmt.Errorf("UPDATES_AUTH_CONFIG: local accounts are not supported here; sign in with mastodon or oidc")
 		}
 	}
 	return nil
@@ -278,7 +276,8 @@ func newServer(cfg config, st *store, tmpl *template.Template) (*server, error) 
 // usage grows with the optional parts' commands (report.go adds report-all).
 var usage = `registra: the bolha's release log.
 
-  registra                      serve (settings: UPDATES_* variables, see .env.example)
+  registra                      serve (settings: registra.yaml named by UPDATES_CONFIG; secrets
+                                in the environment: config.example.yaml, registra.env.example)
   registra -healthcheck         probe the local server (container healthcheck)
   registra token add <name> [--days N] | token list | token revoke <id>
                                 draft tokens for agents (printed once)
@@ -310,13 +309,19 @@ func main() {
 		log.Fatal(err)
 	}
 	defer st.Close()
+	if os.Getenv("UPDATES_CONFIG") == "" {
+		log.Fatal("UPDATES_CONFIG is required: the path of registra.yaml, which holds every setting that is not a secret (config.example.yaml)")
+	}
 	cf, err := openConfigFile(st)
 	if err != nil {
 		log.Fatal(err)
 	}
+	if err := checkEnv(cf.settings(), os.LookupEnv); err != nil {
+		log.Fatal(err)
+	}
 	cfg, err := loadConfigFrom(cf.settings().over(os.Getenv), true)
 	if err != nil {
-		log.Fatal(err)
+		log.Fatal(fileError(err))
 	}
 	linkDomains = cfg.links // read by validate; set once, before serving (a change waits for a restart)
 	tmpl, err := parseTemplates()
@@ -370,22 +375,24 @@ func main() {
 }
 
 func runCommand(args []string, out io.Writer) error {
-	// the commands read registra.yaml as it is now (no last good copy: they fail on a bad file)
-	get := os.Getenv
+	// the commands read registra.yaml as it is now (no last good copy: they fail on a bad file);
+	// without UPDATES_CONFIG they run on the defaults
+	f := fileSettings{}
 	if path := os.Getenv("UPDATES_CONFIG"); path != "" {
 		data, err := confkit.Read(path)
 		if err != nil {
 			return fmt.Errorf("UPDATES_CONFIG: %v", err)
 		}
-		f, err := parseConfigFile(data)
-		if err != nil {
+		if f, err = parseConfigFile(data); err != nil {
 			return fmt.Errorf("UPDATES_CONFIG %s: %v", path, err)
 		}
-		get = f.over(os.Getenv)
 	}
-	cfg, err := loadConfigFrom(get, false)
-	if err != nil {
+	if err := checkEnv(f, os.LookupEnv); err != nil {
 		return err
+	}
+	cfg, err := loadConfigFrom(f.over(os.Getenv), false)
+	if err != nil {
+		return fileError(err)
 	}
 	switch args[0] {
 	case "token":
@@ -402,7 +409,7 @@ func runCommand(args []string, out io.Writer) error {
 			return err
 		}
 		if cfg.instance == "" {
-			return fmt.Errorf("import-mastodon: set UPDATES_MASTODON_INSTANCE, the instance the accounts are on")
+			return fmt.Errorf("import-mastodon: set posting.instance in registra.yaml, the instance the accounts are on")
 		}
 		st, err := openStore(*dbPath)
 		if err != nil {

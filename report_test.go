@@ -172,13 +172,20 @@ func TestReportOffQueuesNothing(t *testing.T) {
 }
 
 func TestReportSettings(t *testing.T) {
-	f, err := parseConfigFile([]byte("vigia_central:\n  url: https://central.example\n  token_env: VIGIA_CENTRAL_TOKEN\n"))
+	f, err := parseConfigFile([]byte("vigia_central:\n  url: https://central.example\n  token_env: VIGIA_CENTRAL_TOKEN\ninstance_name: registra-1\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg, err := loadConfigFrom(f.over(func(string) string { return "" }), false)
-	if err != nil || cfg.central.URL != "https://central.example" || cfg.central.TokenEnv != "VIGIA_CENTRAL_TOKEN" {
-		t.Fatal(cfg.central, err)
+	// the settings from the file only (0.12.0): the old variables are not read
+	cfg, err := loadConfigFrom(f.over(func(k string) string {
+		return map[string]string{"UPDATES_VIGIA_CENTRAL_URL": "https://old.example", "UPDATES_INSTANCE_NAME": "old"}[k]
+	}), false)
+	if err != nil || cfg.central.URL != "https://central.example" || cfg.central.TokenEnv != "VIGIA_CENTRAL_TOKEN" || cfg.instanceName != "registra-1" {
+		t.Fatal(cfg.central, cfg.instanceName, err)
+	}
+	// the variable token_env names is a secret, fine in the environment
+	if err := checkEnv(f, func(n string) (string, bool) { return "tok", n == "VIGIA_CENTRAL_TOKEN" }); err != nil {
+		t.Fatalf("the token's variable refused: %v", err)
 	}
 	for _, bad := range []string{
 		"vigia_central:\n  url: http://central.example\n  token_env: T\n",

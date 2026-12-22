@@ -3,9 +3,8 @@ package main
 // Reporting to vigia, the family's central platform (goweb/report, its decision 0013): every
 // change of what the public pages show queues the round, in the change's transaction, and the
 // server's reporter sends the queue. Everything about it is in this file: its settings
-// (vigia_central in registra.yaml, or UPDATES_VIGIA_CENTRAL_URL and
-// UPDATES_VIGIA_CENTRAL_TOKEN_ENV; UPDATES_INSTANCE_NAME), its queue table, the report-all
-// command. Off without vigia_central.
+// (vigia_central and instance_name in registra.yaml; the token in the variable token_env
+// names), its queue table, the report-all command. Off without vigia_central.
 //
 // It plugs in through init below; nothing else calls it. To remove it: delete this file and
 // report_test.go, the lines marked "remove this line with report.go" (config in main.go,
@@ -32,7 +31,8 @@ func init() {
 	optionalPG = append(optionalPG, report.PostgresMigrations...)
 	fileKeys = append(fileKeys,
 		struct{ key, env string }{"vigia_central.url", "UPDATES_VIGIA_CENTRAL_URL"},
-		struct{ key, env string }{"vigia_central.token_env", "UPDATES_VIGIA_CENTRAL_TOKEN_ENV"})
+		struct{ key, env string }{"vigia_central.token_env", "UPDATES_VIGIA_CENTRAL_TOKEN_ENV"},
+		struct{ key, env string }{"instance_name", "UPDATES_INSTANCE_NAME"})
 	fileParses = append(fileParses, parseReportFile)
 	configLoads = append(configLoads, loadReportConfig)
 	serveStarts = append(serveStarts, startReporting)
@@ -49,10 +49,10 @@ func init() {
 
 // reportConfig is the reporting settings in config (embedded): off when the URL is empty.
 type reportConfig struct {
-	// central: reporting to a central platform (vigia_central in registra.yaml, or
-	// UPDATES_VIGIA_CENTRAL_URL and UPDATES_VIGIA_CENTRAL_TOKEN_ENV); off when the URL is empty
+	// central: reporting to a central platform (vigia_central in registra.yaml); off when the
+	// URL is empty
 	central      report.Settings
-	instanceName string // UPDATES_INSTANCE_NAME: which installation, for the platform; default the host name
+	instanceName string // instance_name: which installation, for the platform; default the host name
 }
 
 // loadReportConfig reads the reporting settings through get (loadConfigFrom).
@@ -72,10 +72,18 @@ func loadReportConfig(c *config, get func(string) string) error {
 type reportFileKeys struct {
 	// vigia_central: reporting to a central platform (goweb/report)
 	VigiaCentral *report.Settings `yaml:"vigia_central"`
+	// instance_name: which installation this is, for the platform (default: the host name)
+	InstanceName *string `yaml:"instance_name"`
 }
 
-// parseReportFile turns vigia_central into its two variables (parseConfigFile).
+// parseReportFile turns vigia_central and instance_name into their variables (parseConfigFile).
 func parseReportFile(fc fileConfig, f fileSettings) error {
+	if fc.InstanceName != nil {
+		if strings.TrimSpace(*fc.InstanceName) == "" {
+			return fmt.Errorf("instance_name: empty (leave the key out instead)")
+		}
+		f["UPDATES_INSTANCE_NAME"] = strings.TrimSpace(*fc.InstanceName)
+	}
 	if fc.VigiaCentral == nil {
 		return nil
 	}

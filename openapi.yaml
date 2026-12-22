@@ -338,7 +338,7 @@ paths:
                           from_last_good: {type: boolean, description: The file was refused at start; the app runs on the last file it accepted.}
                           refused: {type: boolean, description: The current file was refused; the last good one stays.}
                           refused_at: {$ref: "#/components/schemas/Time"}
-                          sets: {type: array, items: {type: string}, description: The keys the file sets (they win over the environment).}
+                          sets: {type: array, items: {type: string}, description: The keys the file sets (settings come only from the file; the others take their defaults).}
                           restart_pending: {type: array, items: {type: string}, description: Keys changed since start that take effect on restart.}
                   settings:
                     type: object

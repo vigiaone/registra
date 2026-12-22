@@ -1,4 +1,4 @@
-# AGENTS.md — registra (formerly updates; the settings and the image keep UPDATES_* and the old names in places)
+# AGENTS.md — registra (formerly updates; the environment and the image keep UPDATES_* and the old names in places)
 
 registra (this repository, `open/vigia/registra`; registra.bolha.io) is the bolha's release log:
 every upgrade of the bolha and gcn services, with the old version, the new one and the reason.
@@ -27,23 +27,24 @@ scripts/pre-pr.sh           # every CI gate, locally (Docker only); --quick whil
 docker build --build-arg BUILD=local -t registra:local .
 ```
 
-Run it: `go run .` and open http://127.0.0.1:8080. Settings are UPDATES_* variables
-(`registra.env.example`), or `config.example.yaml` copied to `registra.yaml` with
-`UPDATES_CONFIG` pointing at it (decision 0007). The one-off commands (`token`,
+Run it: copy `config.example.yaml` to `registra.yaml`, then `UPDATES_CONFIG=registra.yaml
+UPDATES_SECRET=... UPDATES_CLIENT_SECRET=... go run .` and open http://127.0.0.1:8080. Settings
+are only in `registra.yaml`; the environment holds where it runs and the secrets
+(`registra.env.example`, decision 0010). The one-off commands (`token`,
 `import-mastodon`, `security`, `import-sqlite`, `report-all`) are in the README's Commands.
 
 ## Map
 
 | File | What it holds |
 |---|---|
-| `main.go` | config from env (UPDATES_*), the sign-in (`noLocalAccounts`), commands (`token`, `import-mastodon`, `security`, `import-sqlite`), `-healthcheck`, the HTTP server with its timeouts, the config reloader goroutine (decision 0009); the optional parts' hooks (`configLoads`, `serveStarts`, `commandStores`, `commands`) |
+| `main.go` | `loadConfigFrom` (the settings by variable name, through `fileSettings.over`), the sign-in (`noLocalAccounts`), commands (`token`, `import-mastodon`, `security`, `import-sqlite`), `-healthcheck`, the HTTP server with its timeouts, the config reloader goroutine (decision 0009); the optional parts' hooks (`configLoads`, `serveStarts`, `commandStores`, `commands`) |
 | `model.go` | `Round` and `Item`, `validate` (everything a post carries), `levelOf` |
 | `toot.go` | the post's text (`toot`) and the preview hash |
 | `store.go` | PostgreSQL or SQLite (goweb pgkit/sqlitekit, decision 0006): rounds, items, the status transitions, public queries; `rdb`/`rtx`, `s.at` and `dbTime`; `pgSchema` then confkit's migrations, then the optional parts' (`optionalPG`/`optionalSQLite`); each public change goes to `queueRound` when an optional part set it |
-| `config_file.go` | `registra.yaml` (decision 0007): keys → `UPDATES_*` (`fileKeys`, `fileConfig`, the optional parts' `fileParses`), reload (`liveKeys`), `GET /api/v1/config` |
+| `config_file.go` | `registra.yaml` (decisions 0007, 0010): keys → `UPDATES_*` names (`fileKeys`, `fileConfig`, the optional parts' `fileParses`), settings from the file only (`over`), the env refusal (`checkEnv`, `noFileKey`, `envNames`), reload (`liveKeys`), `GET /api/v1/config` |
 | `search.go` | `/search` and `GET /api/v1/search`: the query, the SQL (both databases), the page |
 | `api_drafts.go` | a draft token's own drafts: `GET`/`PUT`/`DELETE /api/v1/drafts[/{id}]` (decision 0008) |
-| `report.go` | reporting to vigia (goweb `report`), all of it, plugged in from its `init`: the settings (`reportConfig`, `reportFileKeys`, `vigia_central.*` in `fileKeys`), the queue table, `newReporter` and the server's sender, `reportRound` (the store's `queueRound`), `reportAll` and the `report-all` command |
+| `report.go` | reporting to vigia (goweb `report`), all of it, plugged in from its `init`: the settings (`reportConfig`, `reportFileKeys`, `vigia_central.*` and `instance_name` in `fileKeys`), the queue table, `newReporter` and the server's sender, `reportRound` (the store's `queueRound`), `reportAll` and the `report-all` command |
 | `importdb.go` | `import-sqlite`: a SQLite file into an empty PostgreSQL database |
 | `testdb_test.go` | `testDB`: each test's database, SQLite or (with `GOWEB_TEST_BACKEND=postgres`) a throwaway PostgreSQL one |
 | `server.go` | routes, security headers, cache rules, panic recovery, rendering, `/api-docs` |
@@ -63,7 +64,7 @@ Run it: `go run .` and open http://127.0.0.1:8080. Settings are UPDATES_* variab
 | `*_test.go`, `testdata/` | tests; the 35 real posts and the three published on 2026-11-22 (golden) |
 | `.gitlab-ci.yml` | shared security stage + tests on both databases + image build on `main` |
 | `Dockerfile`, `.dockerignore` | the image (distroless nonroot, static binary) |
-| `docker-compose.yml`, `.env.example`, `registra.env.example`, `config.example.yaml`, `contrib/initdb/` | the install in the README: registra + PostgreSQL (database and role made on first boot); `.env` is compose's (passwords, image, port), `registra.env` the app's, `config.example.yaml` the settings file (`TestConfigFile` parses it) |
+| `docker-compose.yml`, `.env.example`, `registra.env.example`, `config.example.yaml`, `contrib/initdb/` | the install in the README: registra + PostgreSQL (database and role made on first boot); `.env` is compose's (passwords, image, port), `registra.env` the app's secrets, `config.example.yaml` the settings file, mounted from `./config` (`TestConfigFile` parses it) |
 | `docs/decisions/` | one short file per decision that is expensive to change (data model, sign-in, grants, storage; 0009: no worker); see its README |
 
 ## Rules a change must keep
@@ -75,14 +76,18 @@ the decision that says why. Rules 20–22 are registra's own.
    the API page, database helpers, config reload, the report queue: `go get
    gitlab.gutocarvalho.net/open/base/goweb@vX`. A fix goes to goweb first, then `go get` here.
    The look is the exception: copied from open/base/ui (rule 17).
-2. **Config — differs: `registra.yaml` over the env** (decision 0007, `config_file.go`; the
-   template's is YAML first with goweb's other variables hidden, goweb 0011). Each file key
-   stands for one `UPDATES_*` variable, wins over it, and goes through the same checks in
-   `loadConfigFrom`; without `UPDATES_CONFIG` the app runs on the variables. A new setting gets
-   its variable, its key in `fileKeys` and `fileConfig`, a line in `config.example.yaml`
-   (`TestConfigFile`) and a test. Secrets and listen/data/db only from env; an unknown key is
-   refused; errors never echo a value. Only `liveKeys` (the posting settings) change while
-   running (through `s.posting()`), the rest at start; a file that does not load is refused and
+2. **Config — settings only in `registra.yaml`, the env holds secrets** (decisions 0007 and
+   0010, `config_file.go`; the template's YAML first, goweb 0011). Each file key stands for one
+   old `UPDATES_*` name and goes through the same checks in `loadConfigFrom`; `fileSettings.over`
+   gives a setting only from the file (its default when left out), never from the env. The env
+   holds only `UPDATES_LISTEN`, `UPDATES_DATA_DIR`, `UPDATES_DB`, `UPDATES_CONFIG`, the secrets
+   (`UPDATES_SECRET`, `UPDATES_CLIENT_SECRET`, `UPDATES_MASTODON_TOKEN`) and the names a `*_env`
+   key chooses; a former setting variable there refuses the start (`checkEnv`, server and
+   commands), naming the variable and its key, never the value (`TestEnvRefusesFormerSettings`,
+   `TestProductionSettings`). The server needs `UPDATES_CONFIG`. A new setting gets a key in
+   `fileKeys` and `fileConfig` (no variable of its own), a line in `config.example.yaml`
+   (`TestConfigFile`) and a test. An unknown key is refused; errors never echo a value. Only
+   `liveKeys` (the posting settings) change while running (through `s.posting()`), the rest at start; a file that does not load is refused and
    the last good one stays, across restarts (`TestConfigFileReload`). Secrets never in the
    repository, the image or the logs. There is no settings page.
 3. **Both databases** (goweb 0010; decision 0006). `UPDATES_DB` is a postgres:// DSN or a SQLite
@@ -98,8 +103,8 @@ the decision that says why. Rules 20–22 are registra's own.
    pages need no sign-in; the draft pages need it, and a form that changes something goes
    through `CSRF` (`TestViewerCannotPublishOrEdit`). Never write sign-in code here.
 5. **Accounts end with their tokens — differs: there are no accounts here to end** (rule 4), so
-   no `user` command and no `TestUserCLI`. Revoked sessions persist in `UPDATES_SESSIONS_FILE`,
-   by default in the data directory (`TestLogoutEndsTheSession`, `TestSessionsFileInDataDir`).
+   no `user` command and no `TestUserCLI`. Revoked sessions persist in `sessions.json`,
+   by default in the data directory, `sign_in.sessions_file` to move it (`TestLogoutEndsTheSession`, `TestSessionsFileInDataDir`).
 6. **The API follows goweb's standard** (goweb 0008, 0009,
    [api-standard.md](https://gitlab.gutocarvalho.net/open/base/goweb/-/blob/main/docs/api-standard.md);
    decision 0005). `/api/v1` on `api.Router`. **Differs: reads are public** (decision 0005: they
@@ -126,8 +131,8 @@ the decision that says why. Rules 20–22 are registra's own.
     logged; the visitor gets the translated error page with the status (`renderError`), the API
     `internal` (`apiFail`). Panics cost one request a 500 (`TestPanicIsContained`).
 12. **Reporting to vigia stays in `report.go`** (goweb 0013; registra is the template's example).
-    Off without `vigia_central` (`UPDATES_VIGIA_CENTRAL_URL`; `TestReportOffQueuesNothing`); the
-    token comes from the variable `UPDATES_VIGIA_CENTRAL_TOKEN_ENV` names. Each public change is
+    Off without `vigia_central` (`TestReportOffQueuesNothing`); the token comes from the
+    variable `vigia_central.token_env` names. Each public change is
     queued in the same transaction (`reportRound`), only public state (`TestReportPublicStateOnly`);
     `registra report-all` resends everything. It plugs in from its `init` (the hooks in main.go,
     config_file.go and store.go); nothing else calls it. **To remove it**: delete `report.go` and
@@ -151,7 +156,7 @@ the decision that says why. Rules 20–22 are registra's own.
     `assets/fonts/` and `VISUAL.md` are copies made by its `sync.sh` (never edit them here; app
     rules go in `assets/registra.css`) and its `check.sh` must pass. Light and dark, Ubuntu (CSP
     `font-src 'self'`, `TestFontsServed`), header with the bubble, hero, cards, pills, the fixed
-    footer, badges explained on the page. `family` (`UPDATES_FAMILY`: `bolha` yellow, `gcn` red)
+    footer, badges explained on the page. `family` (`bolha` yellow, `gcn` red)
     sets the accent (`TestFamily`); the vigia product uses `gcn`, as `config.example.yaml` and
     production do (the code's default stays `bolha`).
 18. **Tests run in CI for real**, offline (fake Mastodon and central with httptest), on both
