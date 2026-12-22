@@ -2,4 +2,5 @@
 /updates
 .claude/worktrees/
 /data/
+panel.env
 registra.env

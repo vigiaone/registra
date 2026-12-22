@@ -54,8 +54,8 @@ func providerIDs(c config) []string {
 // settings: registra has no way to create those users and nothing that would end their tokens.
 func TestNoLocalAccounts(t *testing.T) {
 	dir := t.TempDir()
-	env := map[string]string{"UPDATES_SECRET": strings.Repeat("s", 32), "UPDATES_AUTH_KEY": strings.Repeat("k", 32),
-		"UPDATES_DATA_DIR": dir, "UPDATES_CLIENT_SECRET": "secret", "REGISTRA_TEST_ID": "id", "REGISTRA_TEST_SECRET": "secret"}
+	env := map[string]string{"REGISTRA_SECRET": strings.Repeat("s", 32), "REGISTRA_AUTH_KEY": strings.Repeat("k", 32),
+		"REGISTRA_DATA_DIR": dir, "REGISTRA_CLIENT_SECRET": "secret", "REGISTRA_TEST_ID": "id", "REGISTRA_TEST_SECRET": "secret"}
 	single := "base_url: https://registra.test\nsign_in:\n  instance: https://bolha.example\n  client_id: id\n  roles: [Magos=editor]\n"
 	if _, err := loadWith(t, single, env); err != nil {
 		t.Fatalf("mastodon sign-in refused: %v", err)
@@ -80,9 +80,9 @@ func TestNoLocalAccounts(t *testing.T) {
 }
 
 // TestProductionSettings: registra.bolha.io as infra-config's setup.sh runs it after 0.12.0:
-// its env (step 5) without UPDATES_TRUSTED_PROXIES and UPDATES_AUTH_CONFIG, its registra.yaml
+// its env (step 5) without REGISTRA_TRUSTED_PROXIES and REGISTRA_AUTH_CONFIG, its registra.yaml
 // with the keys that replace them, and its auth.yaml verbatim. The provider ids stay mastodon
-// and vigia (the owners of sessions and tokens), and UPDATES_CLIENT_ID stays in the
+// and vigia (the owners of sessions and tokens), and REGISTRA_CLIENT_ID stays in the
 // environment because auth.yaml names it.
 func TestProductionSettings(t *testing.T) {
 	dir := t.TempDir()
@@ -92,15 +92,15 @@ func TestProductionSettings(t *testing.T) {
       type: mastodon
       label: bolha.us
       instance: https://bolha.us
-      client_id_env: UPDATES_CLIENT_ID
-      client_secret_env: UPDATES_CLIENT_SECRET
+      client_id_env: REGISTRA_CLIENT_ID
+      client_secret_env: REGISTRA_CLIENT_SECRET
       roles: {Fundador: admin, Magos: editor, Sábios: viewer, Protetores: viewer}
     - id: vigia
       type: oidc
       label: Vigia
       issuer: https://central.vigia.one
-      client_id_env: UPDATES_LOGIN_CLIENT_ID
-      client_secret_env: UPDATES_LOGIN_CLIENT_SECRET
+      client_id_env: REGISTRA_LOGIN_CLIENT_ID
+      client_secret_env: REGISTRA_LOGIN_CLIENT_SECRET
       scopes: [openid, profile, email]
       roles_claim: "urn:zitadel:iam:org:project:404566475311939586:roles"
       roles_org: "404566475563597826"
@@ -126,11 +126,11 @@ posting:
 	// (production's vigia_central block is report.go's: TestReportSettings; this test must
 	// build without it, TestBuildsWithoutReport)
 	env := map[string]string{
-		"UPDATES_LISTEN": ":8080", "UPDATES_DATA_DIR": dir, "UPDATES_CONFIG": "/config/registra.yaml",
-		"UPDATES_SECRET": strings.Repeat("s", 32), "UPDATES_CLIENT_ID": "client-id-value", "UPDATES_CLIENT_SECRET": "client-secret-value",
-		"UPDATES_MASTODON_TOKEN": "masto-token-value", "VIGIA_CENTRAL_TOKEN": "central-token-value",
-		"UPDATES_LOGIN_CLIENT_ID": "404946386711281668", "UPDATES_LOGIN_CLIENT_SECRET": "login-secret-value",
-		"UPDATES_DB": "postgres://registra:pw@pg-kuma:5432/registra?sslmode=disable",
+		"REGISTRA_LISTEN": ":8080", "REGISTRA_DATA_DIR": dir, "REGISTRA_CONFIG": "/config/registra.yaml",
+		"REGISTRA_SECRET": strings.Repeat("s", 32), "REGISTRA_CLIENT_ID": "client-id-value", "REGISTRA_CLIENT_SECRET": "client-secret-value",
+		"REGISTRA_MASTODON_TOKEN": "masto-token-value", "VIGIA_CENTRAL_TOKEN": "central-token-value",
+		"REGISTRA_LOGIN_CLIENT_ID": "404946386711281668", "REGISTRA_LOGIN_CLIENT_SECRET": "login-secret-value",
+		"REGISTRA_DB": "postgres://registra:pw@pg-kuma:5432/registra?sslmode=disable",
 	}
 	c, err := loadWith(t, doc, env)
 	if err != nil {
@@ -140,7 +140,7 @@ posting:
 		t.Errorf("provider ids: %v", ids)
 	}
 	if m, ok := c.auth.Providers[0].(*auth.Mastodon); !ok || m.ClientID != "client-id-value" {
-		t.Errorf("the bolha.us app's id did not come from UPDATES_CLIENT_ID")
+		t.Errorf("the bolha.us app's id did not come from REGISTRA_CLIENT_ID")
 	}
 	if len(c.proxies) != 1 || c.proxies[0].String() != "172.31.252.0/24" {
 		t.Errorf("proxies: %v", c.proxies)
@@ -150,26 +150,26 @@ posting:
 	}
 
 	// today's env, before the change: the two former settings refuse the start, by name and key
-	old := map[string]string{"UPDATES_TRUSTED_PROXIES": "172.31.252.0/24", "UPDATES_AUTH_CONFIG": "/config/auth.yaml"}
+	old := map[string]string{"REGISTRA_TRUSTED_PROXIES": "172.31.252.0/24", "REGISTRA_AUTH_CONFIG": "/config/auth.yaml"}
 	for k, v := range old {
 		env[k] = v
 	}
 	_, err = loadWith(t, doc, env)
-	if err == nil || !strings.Contains(err.Error(), "UPDATES_TRUSTED_PROXIES -> trusted_proxies") ||
-		!strings.Contains(err.Error(), "UPDATES_AUTH_CONFIG -> sign_in.providers_file") || strings.Contains(err.Error(), "172.31") {
+	if err == nil || !strings.Contains(err.Error(), "REGISTRA_TRUSTED_PROXIES -> trusted_proxies") ||
+		!strings.Contains(err.Error(), "REGISTRA_AUTH_CONFIG -> sign_in.providers_file") || strings.Contains(err.Error(), "172.31") {
 		t.Fatalf("old env: %v", err)
 	}
 
 	// the single-provider way (no providers file): the id is still mastodon, the app's id comes
-	// from sign_in.client_id, and UPDATES_CLIENT_ID in the environment is refused
+	// from sign_in.client_id, and REGISTRA_CLIENT_ID in the environment is refused
 	for k := range old {
 		delete(env, k)
 	}
 	single := strings.Replace(doc, "  providers_file: "+authYAML+"\n", "  client_id: from-the-file\n", 1)
-	if _, err := loadWith(t, single, env); err == nil || !strings.Contains(err.Error(), "UPDATES_CLIENT_ID -> sign_in.client_id") || strings.Contains(err.Error(), "client-id-value") {
-		t.Fatalf("UPDATES_CLIENT_ID without a providers file naming it: %v", err)
+	if _, err := loadWith(t, single, env); err == nil || !strings.Contains(err.Error(), "REGISTRA_CLIENT_ID -> sign_in.client_id") || strings.Contains(err.Error(), "client-id-value") {
+		t.Fatalf("REGISTRA_CLIENT_ID without a providers file naming it: %v", err)
 	}
-	delete(env, "UPDATES_CLIENT_ID")
+	delete(env, "REGISTRA_CLIENT_ID")
 	c, err = loadWith(t, single, env)
 	if err != nil {
 		t.Fatal(err)
@@ -199,16 +199,16 @@ func TestEnvRefusesFormerSettings(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	fine := map[string]string{"UPDATES_LISTEN": ":8080", "UPDATES_DATA_DIR": "/data", "UPDATES_DB": "x", "UPDATES_CONFIG": "/c",
-		"UPDATES_SECRET": value, "UPDATES_CLIENT_SECRET": value, "UPDATES_MASTODON_TOKEN": value, "UPDATES_AUTH_KEY": value,
-		"UPDATES_LANG": "  ", "MY_TOKEN": value}
-	f := fileSettings{"UPDATES_VIGIA_CENTRAL_TOKEN_ENV": "MY_TOKEN"}
+	fine := map[string]string{"REGISTRA_LISTEN": ":8080", "REGISTRA_DATA_DIR": "/data", "REGISTRA_DB": "x", "REGISTRA_CONFIG": "/c",
+		"REGISTRA_SECRET": value, "REGISTRA_CLIENT_SECRET": value, "REGISTRA_MASTODON_TOKEN": value, "REGISTRA_AUTH_KEY": value,
+		"REGISTRA_LANG": "  ", "MY_TOKEN": value}
+	f := fileSettings{"REGISTRA_VIGIA_CENTRAL_TOKEN_ENV": "MY_TOKEN"}
 	if err := checkEnv(f, func(n string) (string, bool) { v, ok := fine[n]; return v, ok }); err != nil {
 		t.Errorf("allowed environment refused: %v", err)
 	}
 	// a *_env key can't bring a setting back from the environment
-	f = fileSettings{"UPDATES_VIGIA_CENTRAL_TOKEN_ENV": "UPDATES_BASE_URL"}
-	if f.over(func(string) string { return "https://env.example" })("UPDATES_BASE_URL") != "" {
+	f = fileSettings{"REGISTRA_VIGIA_CENTRAL_TOKEN_ENV": "REGISTRA_BASE_URL"}
+	if f.over(func(string) string { return "https://env.example" })("REGISTRA_BASE_URL") != "" {
 		t.Error("token_env naming a setting read it from the environment")
 	}
 }
@@ -216,8 +216,8 @@ func TestEnvRefusesFormerSettings(t *testing.T) {
 // TestEnvProvidersFileMissing: a providers_file that can't be read is the reason given, not
 // the variables it would have named.
 func TestEnvProvidersFileMissing(t *testing.T) {
-	f := fileSettings{"UPDATES_AUTH_CONFIG": filepath.Join(t.TempDir(), "gone.yaml")}
-	err := checkEnv(f, func(n string) (string, bool) { return "client-id-value", n == "UPDATES_CLIENT_ID" })
+	f := fileSettings{"REGISTRA_AUTH_CONFIG": filepath.Join(t.TempDir(), "gone.yaml")}
+	err := checkEnv(f, func(n string) (string, bool) { return "client-id-value", n == "REGISTRA_CLIENT_ID" })
 	if err == nil || !strings.Contains(err.Error(), "sign_in.providers_file: cannot read") || strings.Contains(err.Error(), "client-id-value") {
 		t.Fatalf("missing providers file: %v", err)
 	}
@@ -225,12 +225,71 @@ func TestEnvProvidersFileMissing(t *testing.T) {
 
 // TestCommandsRefuseFormerSettings: the one-off commands check the environment too.
 func TestCommandsRefuseFormerSettings(t *testing.T) {
-	t.Setenv("UPDATES_CONFIG", "")
-	t.Setenv("UPDATES_DATA_DIR", t.TempDir())
-	t.Setenv("UPDATES_ROLES", "Owner=admin")
+	t.Setenv("REGISTRA_CONFIG", "")
+	t.Setenv("REGISTRA_DATA_DIR", t.TempDir())
+	t.Setenv("REGISTRA_ROLES", "Owner=admin")
 	var out strings.Builder
 	err := runCommand([]string{"token", "list"}, &out)
-	if err == nil || !strings.Contains(err.Error(), "UPDATES_ROLES -> sign_in.roles") || strings.Contains(err.Error(), "Owner=admin") {
-		t.Fatalf("token list with UPDATES_ROLES set: %v", err)
+	if err == nil || !strings.Contains(err.Error(), "REGISTRA_ROLES -> sign_in.roles") || strings.Contains(err.Error(), "Owner=admin") {
+		t.Fatalf("token list with REGISTRA_ROLES set: %v", err)
+	}
+}
+
+// TestOldNamesRefused: 1.0.0 renamed the prefix UPDATES_ to REGISTRA_ (decision 0011). Each
+// UPDATES_* variable production set refuses the start with its new name (a former setting
+// with its key), never its value; an empty one counts as unset; a *_env key naming an
+// UPDATES_* variable is refused too; the server and the commands both check.
+func TestOldNamesRefused(t *testing.T) {
+	const value = "value-that-must-not-show"
+	want := map[string]string{
+		"UPDATES_LISTEN": "rename it to REGISTRA_LISTEN", "UPDATES_DATA_DIR": "rename it to REGISTRA_DATA_DIR",
+		"UPDATES_CONFIG": "rename it to REGISTRA_CONFIG", "UPDATES_DB": "rename it to REGISTRA_DB",
+		"UPDATES_SECRET": "rename it to REGISTRA_SECRET", "UPDATES_CLIENT_ID": "rename it to REGISTRA_CLIENT_ID",
+		"UPDATES_CLIENT_SECRET": "rename it to REGISTRA_CLIENT_SECRET", "UPDATES_MASTODON_TOKEN": "rename it to REGISTRA_MASTODON_TOKEN",
+		"UPDATES_LOGIN_CLIENT_ID": "rename it to REGISTRA_LOGIN_CLIENT_ID", "UPDATES_LOGIN_CLIENT_SECRET": "rename it to REGISTRA_LOGIN_CLIENT_SECRET",
+		"UPDATES_BASE_URL": "set base_url in registra.yaml", "UPDATES_AUTH_CONFIG": "set sign_in.providers_file in registra.yaml",
+		"UPDATES_OIDC_ISSUER": "say it in the providers file",
+	}
+	var environ []string
+	for name := range want {
+		environ = append(environ, name+"="+value)
+	}
+	environ = append(environ, "UPDATES_LANG=", "REGISTRA_SECRET="+value, "VIGIA_CENTRAL_TOKEN="+value, "HOME=/x")
+	err := checkOldNames(environ)
+	if err == nil || strings.Contains(err.Error(), value) || strings.Contains(err.Error(), "UPDATES_LANG") {
+		t.Fatalf("old names: %v", err)
+	}
+	for name, msg := range want {
+		if !strings.Contains(err.Error(), name+" is no longer read: "+msg) {
+			t.Errorf("%s: want %q in %v", name, msg, err)
+		}
+	}
+	if err := checkOldNames([]string{"REGISTRA_SECRET=" + value, "VIGIA_CENTRAL_TOKEN=" + value, "UPDATES_X="}); err != nil {
+		t.Errorf("new names refused: %v", err)
+	}
+
+	// a providers file still naming UPDATES_* variables (production's auth.yaml before 1.0.0)
+	dir := t.TempDir()
+	p := writeFile(t, dir, "auth.yaml", `auth:
+  providers:
+    - id: mastodon
+      type: mastodon
+      instance: https://bolha.example
+      client_id_env: UPDATES_CLIENT_ID
+      client_secret_env: UPDATES_CLIENT_SECRET
+      roles: {Magos: editor}
+`)
+	err = checkEnv(fileSettings{"REGISTRA_AUTH_CONFIG": p}, func(string) (string, bool) { return "", false })
+	if err == nil || !strings.Contains(err.Error(), "sign_in.providers_file: provider mastodon client_id_env names UPDATES_CLIENT_ID, which is no longer read: rename it to REGISTRA_CLIENT_ID") ||
+		!strings.Contains(err.Error(), "client_secret_env names UPDATES_CLIENT_SECRET") {
+		t.Fatalf("providers file with old names: %v", err)
+	}
+
+	// the commands
+	t.Setenv("REGISTRA_CONFIG", "")
+	t.Setenv("UPDATES_SECRET", value)
+	var out strings.Builder
+	if err := runCommand([]string{"token", "list"}, &out); err == nil || !strings.Contains(err.Error(), "UPDATES_SECRET is no longer read: rename it to REGISTRA_SECRET") || strings.Contains(err.Error(), value) {
+		t.Fatalf("token list with UPDATES_SECRET set: %v", err)
 	}
 }

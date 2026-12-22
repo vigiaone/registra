@@ -17,7 +17,7 @@ import (
 // rows now in PostgreSQL for each table.
 func (s *store) importSQLite(src string, out io.Writer) error {
 	if !s.pg {
-		return errors.New("the target must be PostgreSQL (UPDATES_DB=postgres://...)")
+		return errors.New("the target must be PostgreSQL (REGISTRA_DB=postgres://...)")
 	}
 	from, err := sqlitekit.Open(src, true)
 	if err != nil {

@@ -2,4 +2,5 @@
 .git
 data
 .env
+panel.env
 registra.env

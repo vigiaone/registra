@@ -1,7 +1,45 @@
 # Changelog
 
-All notable changes to updates. Versions follow [SemVer](https://semver.org/); images are
-published as `registry.gutocarvalho.net/images/updates:<version>-<build>`.
+All notable changes to registra (called updates up to 0.4). Versions follow
+[SemVer](https://semver.org/); images are published as
+`registry.gutocarvalho.net/images/registra:<version>-<build>`.
+
+## 1.0.0 — 2026-12-22
+
+### Breaking
+- **The variables are `REGISTRA_*`** (they were `UPDATES_*`;
+  [decision 0011](docs/decisions/0011-registra-prefix.md), go-app-template's 0004):
+  `REGISTRA_LISTEN`, `REGISTRA_DATA_DIR`, `REGISTRA_CONFIG`, `REGISTRA_DB`, `REGISTRA_SECRET`,
+  `REGISTRA_CLIENT_ID`, `REGISTRA_CLIENT_SECRET`, `REGISTRA_MASTODON_TOKEN`, and the ones your
+  providers file names (`REGISTRA_LOGIN_CLIENT_ID`, `REGISTRA_LOGIN_CLIENT_SECRET` in the
+  example). `VIGIA_CENTRAL_TOKEN` keeps its name.
+- An `UPDATES_*` variable still set stops the start, the server's and the commands', with
+  `UPDATES_X is no longer read: rename it to REGISTRA_X` (a former setting: the
+  `registra.yaml` key that holds it), never its value. So does a providers file whose
+  `client_id_env` or `client_secret_env` still names an `UPDATES_*` variable.
+- `registra.env.example` is now `panel.env.example`; `auth.example.yaml` is new, the providers
+  file to copy to `config/auth.yaml`. `docker-compose.yml` reads `panel.env`, mounts
+  `./config:/config:ro` and sets `REGISTRA_CONFIG=/config/registra.yaml`.
+
+### Not changed
+- Sessions, draft tokens and data survive the upgrade: the cookies (`__Host-updates*`, signed
+  as before), the `updates_` prefix of the draft tokens and `draft-tokens.json`,
+  `sessions.json`, the provider ids, `updates.db`, the tables and migrations are what they were
+  (`TestProductionIdentity`, written before the rename and unchanged by it). Nobody signs in again.
+- `registra.yaml` needs no change: no key was renamed.
+
+### Upgrading
+Do it in one go, with the new image: 0.12 refuses the new names (it does not read them) and 1.0
+refuses the old ones.
+1. In the env file, rename every `UPDATES_` to `REGISTRA_` (the values stay):
+   `sed -i 's/^UPDATES_/REGISTRA_/' panel.env db.env`.
+2. In the providers file, rename the variables the `*_env` keys name:
+   `sed -i 's/_env: UPDATES_/_env: REGISTRA_/' config/auth.yaml`.
+3. With compose: `mv registra.env panel.env` and take the new `docker-compose.yml`
+   (`env_file: panel.env`, `REGISTRA_DB`, `REGISTRA_DATA_DIR`, `REGISTRA_CONFIG`).
+4. Pin the 1.0.0 image and restart. The log says `registra 1.0.0-<build> listening on :8080`; a name left
+   behind is listed in the refusal.
+
 
 ## 0.12.0 — 2026-12-21
 

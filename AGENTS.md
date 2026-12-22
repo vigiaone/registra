@@ -1,4 +1,4 @@
-# AGENTS.md — registra (formerly updates; the environment and the image keep UPDATES_* and the old names in places)
+# AGENTS.md — registra (formerly updates: the variables are REGISTRA_* since 1.0.0, the identities keep the old name)
 
 registra (this repository, `open/vigia/registra`; registra.bolha.io) is the bolha's release log:
 every upgrade of the bolha and gcn services, with the old version, the new one and the reason.
@@ -27,10 +27,10 @@ scripts/pre-pr.sh           # every CI gate, locally (Docker only); --quick whil
 docker build --build-arg BUILD=local -t registra:local .
 ```
 
-Run it: copy `config.example.yaml` to `registra.yaml`, then `UPDATES_CONFIG=registra.yaml
-UPDATES_SECRET=... UPDATES_CLIENT_SECRET=... go run .` and open http://127.0.0.1:8080. Settings
+Run it: copy `config.example.yaml` to `registra.yaml`, then `REGISTRA_CONFIG=registra.yaml
+REGISTRA_SECRET=... REGISTRA_CLIENT_SECRET=... go run .` and open http://127.0.0.1:8080. Settings
 are only in `registra.yaml`; the environment holds where it runs and the secrets
-(`registra.env.example`, decision 0010). The one-off commands (`token`,
+(`panel.env.example`, decision 0010; the providers file: `auth.example.yaml`). The one-off commands (`token`,
 `import-mastodon`, `security`, `import-sqlite`, `report-all`) are in the README's Commands.
 
 ## Map
@@ -41,7 +41,7 @@ are only in `registra.yaml`; the environment holds where it runs and the secrets
 | `model.go` | `Round` and `Item`, `validate` (everything a post carries), `levelOf` |
 | `toot.go` | the post's text (`toot`) and the preview hash |
 | `store.go` | PostgreSQL or SQLite (goweb pgkit/sqlitekit, decision 0006): rounds, items, the status transitions, public queries; `rdb`/`rtx`, `s.at` and `dbTime`; `pgSchema` then confkit's migrations, then the optional parts' (`optionalPG`/`optionalSQLite`); each public change goes to `queueRound` when an optional part set it |
-| `config_file.go` | `registra.yaml` (decisions 0007, 0010): keys → `UPDATES_*` names (`fileKeys`, `fileConfig`, the optional parts' `fileParses`), settings from the file only (`over`), the env refusal (`checkEnv`, `noFileKey`, `envNames`), reload (`liveKeys`), `GET /api/v1/config` |
+| `config_file.go` | `registra.yaml` (decisions 0007, 0010): keys → `REGISTRA_*` names (`fileKeys`, `fileConfig`, the optional parts' `fileParses`), settings from the file only (`over`), the env refusal (`checkEnv`, `noFileKey`, `envNames`/`envKeys`), the old `UPDATES_*` names refused (`checkOldNames`, `checkOldEnvKeys`; decision 0011), reload (`liveKeys`), `GET /api/v1/config` |
 | `search.go` | `/search` and `GET /api/v1/search`: the query, the SQL (both databases), the page |
 | `api_drafts.go` | a draft token's own drafts: `GET`/`PUT`/`DELETE /api/v1/drafts[/{id}]` (decision 0008) |
 | `report.go` | reporting to vigia (goweb `report`), all of it, plugged in from its `init`: the settings (`reportConfig`, `reportFileKeys`, `vigia_central.*` and `instance_name` in `fileKeys`), the queue table, `newReporter` and the server's sender, `reportRound` (the store's `queueRound`), `reportAll` and the `report-all` command |
@@ -64,7 +64,8 @@ are only in `registra.yaml`; the environment holds where it runs and the secrets
 | `*_test.go`, `testdata/` | tests; the 35 real posts and the three published on 2026-11-22 (golden) |
 | `.gitlab-ci.yml` | shared security stage + tests on both databases + image build on `main` |
 | `Dockerfile`, `.dockerignore` | the image (distroless nonroot, static binary) |
-| `docker-compose.yml`, `.env.example`, `registra.env.example`, `config.example.yaml`, `contrib/initdb/` | the install in the README: registra + PostgreSQL (database and role made on first boot); `.env` is compose's (passwords, image, port), `registra.env` the app's secrets, `config.example.yaml` the settings file, mounted from `./config` (`TestConfigFile` parses it) |
+| `docker-compose.yml`, `.env.example`, `panel.env.example`, `config.example.yaml`, `auth.example.yaml`, `contrib/initdb/` | the install in the README, named as go-app-template's 0004 says: registra + PostgreSQL (database and role made on first boot); `.env` is compose's (passwords, image, port), `panel.env` the app's secrets, `config.example.yaml` the settings file and `auth.example.yaml` the providers file, both in `./config` mounted read-only at `/config` (`TestConfigFile`, `TestAuthExample`) |
+| `identity_test.go` | `TestProductionIdentity`: what production's sessions, tokens and data depend on, as literals (decision 0011); never edit it for a rename |
 | `docs/decisions/` | one short file per decision that is expensive to change (data model, sign-in, grants, storage; 0009: no worker); see its README |
 
 ## Rules a change must keep
@@ -78,19 +79,22 @@ the decision that says why. Rules 20–22 are registra's own.
    The look is the exception: copied from open/base/ui (rule 17).
 2. **Config — settings only in `registra.yaml`, the env holds secrets** (decisions 0007 and
    0010, `config_file.go`; the template's YAML first, goweb 0011). Each file key stands for one
-   old `UPDATES_*` name and goes through the same checks in `loadConfigFrom`; `fileSettings.over`
+   internal `REGISTRA_*` name and goes through the same checks in `loadConfigFrom`; `fileSettings.over`
    gives a setting only from the file (its default when left out), never from the env. The env
-   holds only `UPDATES_LISTEN`, `UPDATES_DATA_DIR`, `UPDATES_DB`, `UPDATES_CONFIG`, the secrets
-   (`UPDATES_SECRET`, `UPDATES_CLIENT_SECRET`, `UPDATES_MASTODON_TOKEN`) and the names a `*_env`
+   holds only `REGISTRA_LISTEN`, `REGISTRA_DATA_DIR`, `REGISTRA_DB`, `REGISTRA_CONFIG`, the secrets
+   (`REGISTRA_SECRET`, `REGISTRA_CLIENT_SECRET`, `REGISTRA_MASTODON_TOKEN`) and the names a `*_env`
    key chooses; a former setting variable there refuses the start (`checkEnv`, server and
    commands), naming the variable and its key, never the value (`TestEnvRefusesFormerSettings`,
-   `TestProductionSettings`). The server needs `UPDATES_CONFIG`. A new setting gets a key in
+   `TestProductionSettings`). Every `UPDATES_*` name (the prefix up to 0.12) refuses the start too,
+   with its `REGISTRA_*` name or its key (`checkOldNames`, before the database opens), and so does
+   a `*_env` key that names one (`TestOldNamesRefused`; decision 0011). The server needs
+   `REGISTRA_CONFIG`. A new setting gets a key in
    `fileKeys` and `fileConfig` (no variable of its own), a line in `config.example.yaml`
    (`TestConfigFile`) and a test. An unknown key is refused; errors never echo a value. Only
    `liveKeys` (the posting settings) change while running (through `s.posting()`), the rest at start; a file that does not load is refused and
    the last good one stays, across restarts (`TestConfigFileReload`). Secrets never in the
    repository, the image or the logs. There is no settings page.
-3. **Both databases** (goweb 0010; decision 0006). `UPDATES_DB` is a postgres:// DSN or a SQLite
+3. **Both databases** (goweb 0010; decision 0006). `REGISTRA_DB` is a postgres:// DSN or a SQLite
    path. SQL is written once: `?` placeholders through the store's `rdb`/`rtx`, nothing
    SQLite-only, times through `s.at` and `dbTime`. A new PostgreSQL table or column is a new
    migration in `pgSchema`; migrations only append, a released one is never edited or
@@ -102,6 +106,11 @@ the decision that says why. Rules 20–22 are registra's own.
    decision): registra has no command to create them nor a way to end their tokens. The public
    pages need no sign-in; the draft pages need it, and a form that changes something goes
    through `CSRF` (`TestViewerCannotPublishOrEdit`). Never write sign-in code here.
+   **Identities never follow a rename** (decision 0011): goweb's App stays `updates` (`authApp`,
+   set after `auth.FromEnv`: the cookies `__Host-updates*` and their signature), and so do the
+   draft tokens' `updates_` prefix and `draft-tokens.json`, `sessions.json`, the provider ids,
+   `updates-lang`, `updates.db`, the tables and `registra-1` (`TestProductionIdentity`, keep the
+   file as it is; `TestReportIdentity`).
 5. **Accounts end with their tokens — differs: there are no accounts here to end** (rule 4), so
    no `user` command and no `TestUserCLI`. Revoked sessions persist in `sessions.json`,
    by default in the data directory, `sign_in.sessions_file` to move it (`TestLogoutEndsTheSession`, `TestSessionsFileInDataDir`).
@@ -137,10 +146,10 @@ the decision that says why. Rules 20–22 are registra's own.
     `registra report-all` resends everything. It plugs in from its `init` (the hooks in main.go,
     config_file.go and store.go); nothing else calls it. **To remove it**: delete `report.go` and
     `report_test.go`, the lines marked `remove this line with report.go` and the commented
-    reporting keys in `config.example.yaml` and `registra.env.example`
+    reporting keys in `config.example.yaml` and `panel.env.example`
     (`TestBuildsWithoutReport` does exactly that, then vets, builds and runs the app without
     goweb/report). **Differs: no headless mode** (decision 0009).
-13. **The healthcheck follows UPDATES_LISTEN** in every form (`:8080`, `0.0.0.0:9000`, `[::1]:7000`)
+13. **The healthcheck follows REGISTRA_LISTEN** in every form (`:8080`, `0.0.0.0:9000`, `[::1]:7000`)
     (`TestHealthURL`). Never hardcode the port anywhere else.
 14. **Timeouts and limits.** The server has read/write/idle timeouts and a header limit. Every
     handler's own work (outbound calls included) must finish well inside `WriteTimeout` (the

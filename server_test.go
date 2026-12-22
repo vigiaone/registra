@@ -362,7 +362,7 @@ func TestLanguage(t *testing.T) {
 		t.Fatal("Accept-Language en did not give English")
 	}
 	if body := f.do("GET", "/", nil, map[string]string{"Accept-Language": "de"}).Body.String(); !strings.Contains(body, `lang="pt"`) {
-		t.Fatal("unknown language did not fall back to UPDATES_LANG")
+		t.Fatal("unknown language did not fall back to REGISTRA_LANG")
 	}
 	w := f.do("GET", "/?lang=en", nil, map[string]string{"Accept-Language": "pt"})
 	c := cookieNamed(w, langCookie)
@@ -451,23 +451,23 @@ func TestConfig(t *testing.T) {
 		t.Fatalf("defaults: %+v %v", c, err)
 	}
 	// posting needs to know where: a token without an instance does not start, and says why
-	set["UPDATES_MASTODON_TOKEN"] = "tok"
+	set["REGISTRA_MASTODON_TOKEN"] = "tok"
 	if _, err := load(false); err == nil || !strings.Contains(fileError(err).Error(), "posting.instance is required") || strings.Contains(err.Error(), "tok") {
 		t.Fatalf("token without instance: %v", err)
 	}
-	set["UPDATES_MASTODON_INSTANCE"] = "https://example.social/"
+	set["REGISTRA_MASTODON_INSTANCE"] = "https://example.social/"
 	if c, err := load(false); err != nil || c.instance != "https://example.social" {
 		t.Fatalf("instance: %q %v", c.instance, err)
 	}
 	clear(set)
-	set["UPDATES_LINK_DOMAINS"] = "example.org,example.net"
+	set["REGISTRA_LINK_DOMAINS"] = "example.org,example.net"
 	if c, err := load(false); err != nil || strings.Join(c.links, " ") != "example.org example.net" {
 		t.Fatalf("link domains: %v %v", c.links, err)
 	}
 	clear(set)
-	for k, v := range map[string]string{"UPDATES_FAMILY": "rabi", "UPDATES_LISTEN": "8080", "UPDATES_LANG": "de",
-		"UPDATES_MASTODON_INSTANCE": "http://bolha.us", "UPDATES_POST_VISIBILITY": "everyone", "UPDATES_MAX_CHARS": "10", "UPDATES_POST_TAGS": "bolhaverso",
-		"UPDATES_LINK_DOMAINS": "https://example.org", "UPDATES_TRUSTED_PROXIES": "not-an-address"} {
+	for k, v := range map[string]string{"REGISTRA_FAMILY": "rabi", "REGISTRA_LISTEN": "8080", "REGISTRA_LANG": "de",
+		"REGISTRA_MASTODON_INSTANCE": "http://bolha.us", "REGISTRA_POST_VISIBILITY": "everyone", "REGISTRA_MAX_CHARS": "10", "REGISTRA_POST_TAGS": "bolhaverso",
+		"REGISTRA_LINK_DOMAINS": "https://example.org", "REGISTRA_TRUSTED_PROXIES": "not-an-address"} {
 		t.Run(k, func(t *testing.T) {
 			set := map[string]string{k: v}
 			if _, err := loadConfigFrom(func(k string) string { return set[k] }, false); err == nil {
@@ -475,7 +475,7 @@ func TestConfig(t *testing.T) {
 			}
 		})
 	}
-	set["UPDATES_POST_TAGS"] = "#bolhaverso, #fediverso"
+	set["REGISTRA_POST_TAGS"] = "#bolhaverso, #fediverso"
 	if c, err := load(false); err != nil || c.tags != "#bolhaverso #fediverso" {
 		t.Fatalf("tags: %q %v", c.tags, err)
 	}
@@ -1030,7 +1030,7 @@ func TestFormBodyLimit(t *testing.T) {
 	}
 }
 
-// TestFamily: the look follows UPDATES_FAMILY (VISUAL.md): the accent and the "part of" link;
+// TestFamily: the look follows REGISTRA_FAMILY (VISUAL.md): the accent and the "part of" link;
 // any other family is refused, in the environment and in registra.yaml.
 func TestFamily(t *testing.T) {
 	for fam, link := range map[string]string{"bolha": "https://bolha.io", "gcn": "https://gutocarvalho.net"} {
@@ -1043,8 +1043,8 @@ func TestFamily(t *testing.T) {
 			}
 		}
 	}
-	if _, err := loadConfigFrom(func(k string) string { return map[string]string{"UPDATES_FAMILY": "blue"}[k] }, false); err == nil {
-		t.Error("UPDATES_FAMILY=blue accepted")
+	if _, err := loadConfigFrom(func(k string) string { return map[string]string{"REGISTRA_FAMILY": "blue"}[k] }, false); err == nil {
+		t.Error("REGISTRA_FAMILY=blue accepted")
 	}
 	if _, err := parseConfigFile([]byte("family: blue\n")); err == nil {
 		t.Error("family: blue accepted in registra.yaml")

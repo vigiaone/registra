@@ -154,7 +154,7 @@ func (s *server) handleJSONFeed(w http.ResponseWriter, r *http.Request) {
 }
 
 // feedIDBase is where the feed entry ids start. An id must never change, or feed readers show
-// every round again: after a domain change UPDATES_FEED_ID_BASE keeps the first domain.
+// every round again: after a domain change REGISTRA_FEED_ID_BASE keeps the first domain.
 func (s *server) feedIDBase() string {
 	if s.cfg.feedIDBase != "" {
 		return s.cfg.feedIDBase

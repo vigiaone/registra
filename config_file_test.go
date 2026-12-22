@@ -28,10 +28,10 @@ func TestConfigFileParse(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]string{"UPDATES_LANG": "en", "UPDATES_FAMILY": "gcn", "UPDATES_ROLES": "Fundador=admin,Magos=editor,Sábios,Protetores",
-		"UPDATES_POST_TAGS": "#bolhaverso #fediverso", "UPDATES_MAX_CHARS": "500", "UPDATES_POST_VISIBILITY": "unlisted",
-		"UPDATES_BASE_URL": "https://registra.bolha.io", "UPDATES_INSTANCE": "https://bolha.us",
-		"UPDATES_LINK_DOMAINS": "bolha.us,gcn.sh"}
+	want := map[string]string{"REGISTRA_LANG": "en", "REGISTRA_FAMILY": "gcn", "REGISTRA_ROLES": "Fundador=admin,Magos=editor,Sábios,Protetores",
+		"REGISTRA_POST_TAGS": "#bolhaverso #fediverso", "REGISTRA_MAX_CHARS": "500", "REGISTRA_POST_VISIBILITY": "unlisted",
+		"REGISTRA_BASE_URL": "https://registra.bolha.io", "REGISTRA_INSTANCE": "https://bolha.us",
+		"REGISTRA_LINK_DOMAINS": "bolha.us,gcn.sh"}
 	for k, v := range want {
 		if f[k] != v {
 			t.Errorf("%s = %q, want %q", k, f[k], v)
@@ -42,8 +42,8 @@ func TestConfigFileParse(t *testing.T) {
 	}
 	// settings from the file only (decision 0010): a setting variable is never read, even for
 	// a key the file leaves out; where the app runs and the secrets come from the environment
-	env := map[string]string{"UPDATES_LANG": "pt", "UPDATES_FEED_ID_BASE": "https://elsewhere.example", "UPDATES_LISTEN": ":9000", "UPDATES_MASTODON_TOKEN": "tok"}
-	delete(f, "UPDATES_FEED_ID_BASE")
+	env := map[string]string{"REGISTRA_LANG": "pt", "REGISTRA_FEED_ID_BASE": "https://elsewhere.example", "REGISTRA_LISTEN": ":9000", "REGISTRA_MASTODON_TOKEN": "tok"}
+	delete(f, "REGISTRA_FEED_ID_BASE")
 	c, err := loadConfigFrom(f.over(func(k string) string { return env[k] }), false)
 	if err != nil || c.lang != "en" || c.feedIDBase != "" || c.listen != ":9000" || c.token != "tok" || c.maxChars != 500 || c.tags != "#bolhaverso #fediverso" ||
 		strings.Join(c.links, ",") != "bolha.us,gcn.sh" {
@@ -73,7 +73,7 @@ func TestConfigFileParse(t *testing.T) {
 		"trusted_proxies: ['a, b']":        "trusted_proxies",    //
 		"trusted_proxies: [nonsense]":      "trusted_proxies",    //
 		"sign_in:\n  client_id: ''":        "sign_in.client_id",  //
-		"sign_in:\n  client_secret: abc":   "client_secret",      // the secret stays in UPDATES_CLIENT_SECRET
+		"sign_in:\n  client_secret: abc":   "client_secret",      // the secret stays in REGISTRA_CLIENT_SECRET
 		"instance_name: ' '":               "instance_name",      //
 		"lang: pt\n---\nlang: en":          "more than one",      //
 	} {
@@ -102,7 +102,7 @@ func TestConfigFileReload(t *testing.T) {
 		}
 	}
 	write("posting:\n  tags: ['#bolhaverso']\n  max_chars: 2400\n")
-	t.Setenv("UPDATES_CONFIG", path)
+	t.Setenv("REGISTRA_CONFIG", path)
 	configSettle = -1
 	t.Cleanup(func() { configSettle = 0 })
 	cf, err := openConfigFile(f.s.st)
@@ -170,7 +170,7 @@ func TestConfigFileReload(t *testing.T) {
 	if err != nil {
 		t.Fatalf("restart with a bad file: %v", err)
 	}
-	if s, st := cf2.rl.Current(); !st.FromLastGood || s["UPDATES_MAX_CHARS"] != "600" {
+	if s, st := cf2.rl.Current(); !st.FromLastGood || s["REGISTRA_MAX_CHARS"] != "600" {
 		t.Errorf("last good: %v %+v", s, st)
 	}
 	// without a file, /config says so
@@ -191,16 +191,48 @@ func TestConfigFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("config.example.yaml: %v", err)
 	}
-	for k, v := range map[string]string{"UPDATES_FAMILY": "gcn", "UPDATES_INSTANCE": "https://bolha.us", "UPDATES_POST_TAGS": "#bolhaverso"} {
+	for k, v := range map[string]string{"REGISTRA_FAMILY": "gcn", "REGISTRA_INSTANCE": "https://bolha.us", "REGISTRA_POST_TAGS": "#bolhaverso"} {
 		if f[k] != v {
 			t.Errorf("%s = %q, want %q", k, f[k], v)
 		}
 	}
 	// settings from the file, secrets from the environment (decision 0010)
 	get := f.over(func(k string) string {
-		return map[string]string{"UPDATES_FAMILY": "bolha", "UPDATES_MASTODON_TOKEN": "tok"}[k]
+		return map[string]string{"REGISTRA_FAMILY": "bolha", "REGISTRA_MASTODON_TOKEN": "tok"}[k]
 	})
-	if get("UPDATES_FAMILY") != "gcn" || get("UPDATES_MASTODON_TOKEN") != "tok" {
-		t.Errorf("over the env: family %q, token kept %v", get("UPDATES_FAMILY"), get("UPDATES_MASTODON_TOKEN") == "tok")
+	if get("REGISTRA_FAMILY") != "gcn" || get("REGISTRA_MASTODON_TOKEN") != "tok" {
+		t.Errorf("over the env: family %q, token kept %v", get("REGISTRA_FAMILY"), get("REGISTRA_MASTODON_TOKEN") == "tok")
+	}
+}
+
+// TestAuthExample: auth.example.yaml, named by the example's commented providers_file, loads
+// with the variables panel.env.example lists, and names none of the old UPDATES_* ones.
+func TestAuthExample(t *testing.T) {
+	path, err := filepath.Abs("auth.example.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := parseConfigFile([]byte("base_url: https://registra.example\nsign_in:\n  providers_file: " + path + "\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	env := map[string]string{"REGISTRA_SECRET": strings.Repeat("s", 32), "REGISTRA_DATA_DIR": t.TempDir(),
+		"REGISTRA_CLIENT_ID": "id", "REGISTRA_CLIENT_SECRET": "secret", "REGISTRA_LOGIN_CLIENT_ID": "id", "REGISTRA_LOGIN_CLIENT_SECRET": "secret"}
+	if err := checkEnv(f, func(k string) (string, bool) { v, ok := env[k]; return v, ok }); err != nil {
+		t.Fatal(err)
+	}
+	c, err := loadConfigFrom(f.over(func(k string) string { return env[k] }), true)
+	if err != nil {
+		t.Fatal(fileError(err))
+	}
+	if len(c.auth.Providers) != 2 || c.auth.App != "updates" {
+		t.Fatalf("providers %d, app %q", len(c.auth.Providers), c.auth.App)
+	}
+	example, err := os.ReadFile("config.example.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(example), "# providers_file: /config/auth.yaml") {
+		t.Error("config.example.yaml no longer points at /config/auth.yaml")
 	}
 }

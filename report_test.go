@@ -178,7 +178,7 @@ func TestReportSettings(t *testing.T) {
 	}
 	// the settings from the file only (0.12.0): the old variables are not read
 	cfg, err := loadConfigFrom(f.over(func(k string) string {
-		return map[string]string{"UPDATES_VIGIA_CENTRAL_URL": "https://old.example", "UPDATES_INSTANCE_NAME": "old"}[k]
+		return map[string]string{"REGISTRA_VIGIA_CENTRAL_URL": "https://old.example", "REGISTRA_INSTANCE_NAME": "old"}[k]
 	}), false)
 	if err != nil || cfg.central.URL != "https://central.example" || cfg.central.TokenEnv != "VIGIA_CENTRAL_TOKEN" || cfg.instanceName != "registra-1" {
 		t.Fatal(cfg.central, cfg.instanceName, err)
@@ -193,7 +193,7 @@ func TestReportSettings(t *testing.T) {
 		"vigia_central:\n  url: https://central.example\n  token: abc\n",
 		"vigia_central:\n  url: https://central.example\n  token_env: not a name\n",
 		// another secret of the app cannot be sent to the central
-		"vigia_central:\n  url: https://central.example\n  token_env: UPDATES_MASTODON_TOKEN\n",
+		"vigia_central:\n  url: https://central.example\n  token_env: REGISTRA_MASTODON_TOKEN\n",
 	} {
 		if _, err := parseConfigFile([]byte(bad)); err == nil {
 			t.Errorf("accepted %q", bad)
@@ -212,7 +212,7 @@ var reportFiles = []string{"report.go", "report_test.go"}
 // reportless is how TestBuildsWithoutReport runs the app without reporting: `registra token
 // list`, which reads the whole config from the environment.
 func reportless(_ *testing.T, dir string) (env, args []string) {
-	return []string{"UPDATES_DATA_DIR=" + dir, "UPDATES_DB=" + filepath.Join(dir, "updates.db"), "UPDATES_CONFIG="}, []string{"token", "list"}
+	return []string{"REGISTRA_DATA_DIR=" + dir, "REGISTRA_DB=" + filepath.Join(dir, "updates.db"), "REGISTRA_CONFIG="}, []string{"token", "list"}
 }
 
 // TestBuildsWithoutReport removes reporting as report.go says (reportFiles deleted, the lines

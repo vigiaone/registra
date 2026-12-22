@@ -20,7 +20,7 @@ import (
 // One section per family (Bolha, GCN, then Bolha + GCN). An item with an address shows the
 // versions on its line and the address below; one without (the vaults never have one) shows
 // the versions below. A link to the round on the site follows, and the hashtags of
-// UPDATES_POST_TAGS (#bolhaverso on bolha.us), if any, close the post.
+// REGISTRA_POST_TAGS (#bolhaverso on bolha.us), if any, close the post.
 
 var sections = []struct{ family, title string }{
 	{"bolha", "Bolha Updates"},

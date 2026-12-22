@@ -1,12 +1,12 @@
-# registra.yaml: every setting that is not a secret (decisions 0007 and 0010). Copy this file to
-# config/registra.yaml; docker-compose.yml mounts ./config and points UPDATES_CONFIG at it.
-# Since 0.12.0 this file is the only place a setting comes from: a former UPDATES_* setting
-# variable in the environment refuses the start, naming the variable and the key that replaces
-# it. The environment keeps only UPDATES_LISTEN, UPDATES_DATA_DIR, UPDATES_DB, UPDATES_CONFIG,
-# the secrets (UPDATES_SECRET, UPDATES_CLIENT_SECRET, UPDATES_MASTODON_TOKEN) and the variables
-# a *_env key names (registra.env.example). The posting settings change within 30 s; the
-# others on restart. Replace the file atomically (write a copy, then mv) and mount its
-# directory, not the file.
+# registra.yaml: every setting that is not a secret (decisions 0007, 0010 and 0011). Copy this
+# file to config/registra.yaml; docker-compose.yml mounts ./config at /config (read-only, the
+# folder, so a file replaced by mv is seen) and sets REGISTRA_CONFIG=/config/registra.yaml.
+# This file is the only place a setting comes from: a former setting variable in the
+# environment refuses the start, naming the variable and the key that replaces it. The
+# environment keeps only REGISTRA_LISTEN, REGISTRA_DATA_DIR, REGISTRA_DB, REGISTRA_CONFIG, the
+# secrets (REGISTRA_SECRET, REGISTRA_CLIENT_SECRET, REGISTRA_MASTODON_TOKEN) and the variables
+# a *_env key names (panel.env.example). The posting settings change within 30 s; the others on
+# restart. Replace the file atomically (write a copy, then mv).
 
 base_url: https://registra.bolha.io      # the public URL (behind HTTPS: the sign-in cookie needs it)
 lang: pt                                 # pt or en: when the browser asks for neither; the feeds' language
@@ -22,19 +22,20 @@ trusted_proxies: [172.18.0.1]
 
 sign_in:
   instance: https://bolha.us             # where people sign in (a Mastodon instance)
-  client_id: your-app-client-id          # the sign-in app's id; its secret: UPDATES_CLIENT_SECRET
+  client_id: your-app-client-id          # the sign-in app's id; its secret: REGISTRA_CLIENT_SECRET
   roles:                                 # who signs in, and their level (admin, editor; bare = viewer)
     - Fundador=admin
     - Magos=editor
     - Sábios
     - Protetores
-  # Instead of instance, client_id and roles: goweb's providers file (several providers, OIDC);
-  # it names the variables that hold each client id and secret (client_id_env, client_secret_env).
+  # Instead of instance, client_id and roles: goweb's providers file (several providers, OIDC),
+  # next to this one: copy auth.example.yaml to config/auth.yaml. It names the variables that
+  # hold each client id and secret (client_id_env, client_secret_env), in panel.env.
   # providers_file: /config/auth.yaml
   # sessions_file: /data/sessions.json   # the sessions ended by sign-out (default: in the data dir)
 
 posting:
-  instance: https://bolha.us             # the official account's home; required with UPDATES_MASTODON_TOKEN
+  instance: https://bolha.us             # the official account's home; required with REGISTRA_MASTODON_TOKEN
   visibility: public                     # public, unlisted, private, direct
   tags: ["#bolhaverso"]                  # they close every post
   max_chars: 2400                        # the instance's post limit (500 on a stock Mastodon)

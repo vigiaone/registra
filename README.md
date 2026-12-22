@@ -75,8 +75,10 @@ An item's address (`url`) may be any host name; to allow only your own domains, 
 ```sh
 git clone https://gitlab.gutocarvalho.net/open/vigia/registra.git && cd registra
 cp .env.example .env                  # database passwords, image, port: read by docker compose
-cp registra.env.example registra.env  # registra's secrets: filled in steps 2 and 3
+cp panel.env.example panel.env        # registra's secrets: filled in steps 2 and 3
 mkdir -p config && cp config.example.yaml config/registra.yaml   # every other setting
+# optional, for several providers or OIDC: cp auth.example.yaml config/auth.yaml
+# and sign_in.providers_file: /config/auth.yaml in config/registra.yaml
 ```
 
 Fill `.env`. Make each password with `openssl rand -hex 24`.
@@ -108,7 +110,7 @@ curl -F client_name=registra -F scopes=profile \
 ```
 
 Put the id in `sign_in.client_id` (with `sign_in.instance` and `base_url`, all in
-`registra.yaml`) and the secret in `UPDATES_CLIENT_SECRET` (`registra.env`). The token a
+`registra.yaml`) and the secret in `REGISTRA_CLIENT_SECRET` (`panel.env`). The token a
 sign-in gets is used once, to read the role, and then revoked.
 
 **c. The posting account** (optional). It gets the posts, and registra deletes a post when a
@@ -117,8 +119,8 @@ round is retracted:
 2. In its *Preferences → Profile*, mark it as a bot. It needs no role.
 3. Signed in as that account, make an application in *Preferences → Development → New
    application* with only the scopes in the table below.
-4. Open the application and copy "Your access token" to `UPDATES_MASTODON_TOKEN`
-   (`registra.env`), with the account's instance in `posting.instance` (`registra.yaml`; required
+4. Open the application and copy "Your access token" to `REGISTRA_MASTODON_TOKEN`
+   (`panel.env`), with the account's instance in `posting.instance` (`registra.yaml`; required
    with a token: registra won't start without it).
 
 Set `posting.max_chars` to the instance's post limit (500 on a stock Mastodon): a draft that
@@ -126,8 +128,8 @@ would make a longer post is refused.
 
 | Token | Scopes | Account | For | Required |
 |---|---|---|---|---|
-| `sign_in.client_id` + `UPDATES_CLIENT_SECRET` | `profile` | the sign-in app (no account) | the team's sign-in | yes |
-| `UPDATES_MASTODON_TOKEN` | `read:accounts read:statuses write:statuses` | the posting account | posting a round; deleting its post on retract; after an interrupted post, looking for it among the account's latest posts before posting again | no: empty means site only |
+| `sign_in.client_id` + `REGISTRA_CLIENT_SECRET` | `profile` | the sign-in app (no account) | the team's sign-in | yes |
+| `REGISTRA_MASTODON_TOKEN` | `read:accounts read:statuses write:statuses` | the posting account | posting a round; deleting its post on retract; after an interrupted post, looking for it among the account's latest posts before posting again | no: empty means site only |
 | draft token (`registra token add`, step 3) | `drafts:write` (registra's own) | none: kept by registra in `/data` | agents send, see, change and discard their own drafts | to use the draft API |
 | `VIGIA_CENTRAL_TOKEN` (named by `vigia_central.token_env`) | the platform's | none | sending published rounds to a central platform | no |
 
@@ -136,13 +138,13 @@ would make a longer post is refused.
 ```sh
 # the sign-in app: 200 and an access_token (401 invalid_client: wrong id or secret)
 curl -s -w '\n%{http_code}\n' -F grant_type=client_credentials -F scope=profile \
-  -F client_id="<sign_in.client_id>" -F client_secret="$UPDATES_CLIENT_SECRET" \
+  -F client_id="<sign_in.client_id>" -F client_secret="$REGISTRA_CLIENT_SECRET" \
   https://example.social/oauth/token
 # the posting token: 200 and the posting account (401: wrong token)
-curl -s -H "Authorization: Bearer $UPDATES_MASTODON_TOKEN" \
+curl -s -H "Authorization: Bearer $REGISTRA_MASTODON_TOKEN" \
   https://example.social/api/v1/accounts/verify_credentials
 # read:statuses: 200 and its latest post, or [] (403: the scope is missing)
-curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $UPDATES_MASTODON_TOKEN" \
+curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $REGISTRA_MASTODON_TOKEN" \
   "https://example.social/api/v1/accounts/<id from the answer above>/statuses?limit=1"
 ```
 
@@ -150,7 +152,7 @@ curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $UPDATES_MAST
 
 ### 3. Start
 
-Fill in the rest of `registra.env` (`UPDATES_SECRET` with `openssl rand -hex 32`) and of
+Fill in the rest of `panel.env` (`REGISTRA_SECRET` with `openssl rand -hex 32`) and of
 `config/registra.yaml`, then:
 
 ```sh
@@ -183,66 +185,76 @@ release and run `docker compose up -d` (with `latest`: `docker compose pull` fir
 checkout instead, `docker build --build-arg BUILD=local -t registra:local .` and
 `REGISTRA_IMAGE=registra:local`.
 
+**From 0.12 to 1.0** the variables were renamed `UPDATES_*` → `REGISTRA_*` and
+`registra.env` → `panel.env`; the providers file's `*_env` keys must name the new variables.
+Sessions and draft tokens keep working. The exact steps are in the
+[CHANGELOG](CHANGELOG.md#100--2026-12-22).
+
 ### Settings
 
 **Every setting that is not a secret is in `registra.yaml`**
 ([example](config.example.yaml), commented; decisions
 [0007](docs/decisions/0007-yaml-settings.md) and [0010](docs/decisions/0010-settings-only-in-the-file.md)),
-named by `UPDATES_CONFIG` (`docker-compose.yml` mounts `./config` and sets it). The server does
+named by `REGISTRA_CONFIG` (`docker-compose.yml` mounts `./config` and sets it). The server does
 not start without it. Unknown keys are refused, so a secret pasted in the file is refused too.
 The file is read again every 30 s: the posting settings change at once, the others on restart
 (`GET /api/v1/config` lists them); a file that does not load is refused and the last good one
 stays. The image is distroless, runs as nonroot (65532) with a read-only filesystem; `/data`
 (`./data/registra`) holds the draft tokens.
 
-**The environment holds only these** ([`registra.env.example`](registra.env.example);
+**The environment holds only these** ([`panel.env.example`](panel.env.example);
 `docker-compose.yml` builds the database address from [`.env`](.env.example)). A former setting
-variable (`UPDATES_BASE_URL`, `UPDATES_ROLES`, `UPDATES_TRUSTED_PROXIES`, ...) set there refuses
-the start, naming the variable and the key that replaces it.
+variable (`REGISTRA_BASE_URL`, `REGISTRA_ROLES`, `REGISTRA_TRUSTED_PROXIES`, ...) set there refuses
+the start, naming the variable and the key that replaces it. So does every `UPDATES_*` name,
+the prefix before 1.0.0 ([decision 0011](docs/decisions/0011-registra-prefix.md)): the message
+names its `REGISTRA_*` replacement (`UPDATES_SECRET is no longer read: rename it to
+REGISTRA_SECRET`), never its value, and a `*_env` key in the providers file that still names an
+`UPDATES_*` variable is refused the same way. `VIGIA_CENTRAL_TOKEN` is shared by the family and
+keeps its name.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `UPDATES_CONFIG` | | the path of `registra.yaml` (mount its directory: the file is replaced, not edited); required by the server |
-| `UPDATES_LISTEN` | `:8080` | address to listen on; the healthcheck follows it |
-| `UPDATES_DATA_DIR` | `data` (`/data` in the image) | the draft tokens, the sessions ended by sign-out, and the SQLite file when `UPDATES_DB` is not set |
-| `UPDATES_DB` | `<UPDATES_DATA_DIR>/updates.db` | the database: a `postgres://` DSN (set by the compose file) or a SQLite file |
-| `UPDATES_SECRET` | | signs the sign-in cookies, 32+ characters |
-| `UPDATES_CLIENT_SECRET` | | the sign-in app's secret (its id is `sign_in.client_id`) |
-| `UPDATES_MASTODON_TOKEN` | | the posting account's token; empty = posting off |
+| `REGISTRA_CONFIG` | | the path of `registra.yaml` (mount its directory: the file is replaced, not edited); required by the server |
+| `REGISTRA_LISTEN` | `:8080` | address to listen on; the healthcheck follows it |
+| `REGISTRA_DATA_DIR` | `data` (`/data` in the image) | the draft tokens, the sessions ended by sign-out, and the SQLite file when `REGISTRA_DB` is not set |
+| `REGISTRA_DB` | `<REGISTRA_DATA_DIR>/updates.db` | the database: a `postgres://` DSN (set by the compose file) or a SQLite file |
+| `REGISTRA_SECRET` | | signs the sign-in cookies, 32+ characters |
+| `REGISTRA_CLIENT_SECRET` | | the sign-in app's secret (its id is `sign_in.client_id`) |
+| `REGISTRA_MASTODON_TOKEN` | | the posting account's token; empty = posting off |
 | the variables a `*_env` key names | | `vigia_central.token_env` (e.g. `VIGIA_CENTRAL_TOKEN`); `client_id_env` and `client_secret_env` in the providers file |
 
-| `registra.yaml` key | Default | Meaning (the variable it replaced) |
+| `registra.yaml` key | Default | Meaning (its former variable, refused in the environment) |
 |---|---|---|
-| `base_url` | | the public URL, https (`UPDATES_BASE_URL`); required by the server |
-| `lang` | `pt` | language when the browser asks for neither pt nor en; the feeds' language (`UPDATES_LANG`) |
-| `family` | `bolha` | the look: `bolha` (yellow) or `gcn` (red) (`UPDATES_FAMILY`) |
-| `feed_id_base` | | base of the feed entry ids, when it must stay on an older domain (`UPDATES_FEED_ID_BASE`) |
-| `link_domains` | any | the only domains an item's address may be on, each with its subdomains; left out = any host name, never an IP address; read at start (`UPDATES_LINK_DOMAINS`) |
-| `trusted_proxies` | none | whose `X-Forwarded-For` the draft API's failure limit believes: the address the edge connects from, as the container sees it; without it every caller behind the proxy shares one address (`UPDATES_TRUSTED_PROXIES`) |
-| `sign_in.instance`, `sign_in.client_id`, `sign_in.roles` | | the Mastodon instance and app for sign-in, and the roles that sign in (`UPDATES_INSTANCE`, `UPDATES_CLIENT_ID`, `UPDATES_ROLES`) |
-| `sign_in.providers_file` | | goweb's providers file, instead of the three above: several providers, OIDC (`UPDATES_AUTH_CONFIG`). Its ids name the owners of sessions and tokens: never change them |
-| `sign_in.sessions_file` | `<UPDATES_DATA_DIR>/sessions.json` | the sessions ended by sign-out, so a copied cookie stays refused after a restart (`UPDATES_SESSIONS_FILE`) |
-| `posting.instance` | | where the posting account lives (https); required with a token and for `import-mastodon` (`UPDATES_MASTODON_INSTANCE`) |
-| `posting.visibility` | `public` | `public`, `unlisted`, `private` or `direct` (`UPDATES_POST_VISIBILITY`) |
-| `posting.tags` | none | hashtags that close every post, such as `#releases` (`UPDATES_POST_TAGS`) |
-| `posting.max_chars` | `2400` | the instance's post limit, 500 on a stock Mastodon (`UPDATES_MAX_CHARS`) |
-| `vigia_central.url`, `vigia_central.token_env`, `instance_name` | | optional: send the published rounds to a central platform (`UPDATES_VIGIA_CENTRAL_URL`, `UPDATES_VIGIA_CENTRAL_TOKEN_ENV`, `UPDATES_INSTANCE_NAME`) |
+| `base_url` | | the public URL, https (`REGISTRA_BASE_URL`); required by the server |
+| `lang` | `pt` | language when the browser asks for neither pt nor en; the feeds' language (`REGISTRA_LANG`) |
+| `family` | `bolha` | the look: `bolha` (yellow) or `gcn` (red) (`REGISTRA_FAMILY`) |
+| `feed_id_base` | | base of the feed entry ids, when it must stay on an older domain (`REGISTRA_FEED_ID_BASE`) |
+| `link_domains` | any | the only domains an item's address may be on, each with its subdomains; left out = any host name, never an IP address; read at start (`REGISTRA_LINK_DOMAINS`) |
+| `trusted_proxies` | none | whose `X-Forwarded-For` the draft API's failure limit believes: the address the edge connects from, as the container sees it; without it every caller behind the proxy shares one address (`REGISTRA_TRUSTED_PROXIES`) |
+| `sign_in.instance`, `sign_in.client_id`, `sign_in.roles` | | the Mastodon instance and app for sign-in, and the roles that sign in (`REGISTRA_INSTANCE`, `REGISTRA_CLIENT_ID`, `REGISTRA_ROLES`) |
+| `sign_in.providers_file` | | goweb's providers file, instead of the three above: several providers, OIDC (`REGISTRA_AUTH_CONFIG`). Its ids name the owners of sessions and tokens: never change them |
+| `sign_in.sessions_file` | `<REGISTRA_DATA_DIR>/sessions.json` | the sessions ended by sign-out, so a copied cookie stays refused after a restart (`REGISTRA_SESSIONS_FILE`) |
+| `posting.instance` | | where the posting account lives (https); required with a token and for `import-mastodon` (`REGISTRA_MASTODON_INSTANCE`) |
+| `posting.visibility` | `public` | `public`, `unlisted`, `private` or `direct` (`REGISTRA_POST_VISIBILITY`) |
+| `posting.tags` | none | hashtags that close every post, such as `#releases` (`REGISTRA_POST_TAGS`) |
+| `posting.max_chars` | `2400` | the instance's post limit, 500 on a stock Mastodon (`REGISTRA_MAX_CHARS`) |
+| `vigia_central.url`, `vigia_central.token_env`, `instance_name` | | optional: send the published rounds to a central platform (`REGISTRA_VIGIA_CENTRAL_URL`, `REGISTRA_VIGIA_CENTRAL_TOKEN_ENV`, `REGISTRA_INSTANCE_NAME`) |
 
-goweb's other sign-in variables (`UPDATES_AUTH`, `UPDATES_SESSION_TTL`, `UPDATES_GLOBAL_ADMINS`,
-`UPDATES_OIDC_*`, `UPDATES_USERS_FILE`, `UPDATES_TOTP_LEVEL`) are refused too: say those things
+goweb's other sign-in variables (`REGISTRA_AUTH`, `REGISTRA_SESSION_TTL`, `REGISTRA_GLOBAL_ADMINS`,
+`REGISTRA_OIDC_*`, `REGISTRA_USERS_FILE`, `REGISTRA_TOTP_LEVEL`) are refused too: say those things
 in the providers file (`auth.session_ttl`, `auth.global_admins`, a provider per entry). A single
 OIDC provider that came from the variables keeps its sessions and token owners as `id: oidc`.
 
 ### Other ways to run
 
 **Kubernetes.** Run the image (`registry.gutocarvalho.net/images/registra`) as a Deployment with
-a volume at `/data`, `registra.yaml` in a ConfigMap mounted as a directory (`UPDATES_CONFIG`), the
-secrets in a Secret given through `envFrom`, `UPDATES_DB` pointing at a
+a volume at `/data`, `registra.yaml` in a ConfigMap mounted as a directory (`REGISTRA_CONFIG`), the
+secrets in a Secret given through `envFrom`, `REGISTRA_DB` pointing at a
 PostgreSQL database the app's role owns, and your ingress terminating TLS.
 
-**From source.** `go build -o registra .`, then run `./registra` with `UPDATES_CONFIG` naming a
-`registra.yaml` and the secrets of `registra.env.example` set. Without `UPDATES_DB` it keeps everything in a SQLite file in
-`UPDATES_DATA_DIR` ([decision 0002](docs/decisions/0002-sqlite-rounds.md)): fine for a small
+**From source.** `go build -o registra .`, then run `./registra` with `REGISTRA_CONFIG` naming a
+`registra.yaml` and the secrets of `panel.env.example` set. Without `REGISTRA_DB` it keeps everything in a SQLite file in
+`REGISTRA_DATA_DIR` ([decision 0002](docs/decisions/0002-sqlite-rounds.md)): fine for a small
 install; `registra import-sqlite` moves it to PostgreSQL later.
 
 ## API
@@ -353,7 +365,7 @@ The binary also runs one-off commands, with the same settings (`docker compose e
 | `token add <name> [--days N]`, `token list`, `token revoke <id>` | draft tokens ([API](#getting-a-token)) |
 | `import-mastodon [-dry-run] [-accounts a,b]` | imports the "Updates" posts already on Mastodon into rounds (the house format only; posts nothing). `-accounts` defaults to bolha's (`updates,atualizacoes`): set yours |
 | `security <round-id> <app> on\|off` | corrects the security mark of a published item |
-| `import-sqlite <updates.db>` | copies a SQLite database into an empty PostgreSQL one (`UPDATES_DB`), once |
+| `import-sqlite <updates.db>` | copies a SQLite database into an empty PostgreSQL one (`REGISTRA_DB`), once |
 | `report-all` | queues every published round for the central platform (the first time, or after it lost them) |
 
 ## Architecture

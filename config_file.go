@@ -18,15 +18,15 @@ import (
 )
 
 // registra.yaml (decisions 0007 and 0010): every setting that is not a secret, in one file the
-// pipeline writes, named by UPDATES_CONFIG. Each key stands for one UPDATES_* variable and goes
+// pipeline writes, named by REGISTRA_CONFIG. Each key stands for one REGISTRA_* variable and goes
 // through the same checks (loadConfigFrom, and goweb's auth.FromEnv for the sign-in); since
 // 0.12.0 the file is the only place a setting comes from: a former setting variable in the
 // environment refuses the start, naming the variable and its key (checkEnv). Secrets are never
 // in the file: an unknown key, a secret included, is refused.
 //
-// Only in the environment: where the app listens (UPDATES_LISTEN), its data (UPDATES_DATA_DIR,
-// UPDATES_DB, where the file's last good copy lives), UPDATES_CONFIG, the secrets
-// (UPDATES_SECRET, UPDATES_CLIENT_SECRET, UPDATES_MASTODON_TOKEN) and the variables a *_env key
+// Only in the environment: where the app listens (REGISTRA_LISTEN), its data (REGISTRA_DATA_DIR,
+// REGISTRA_DB, where the file's last good copy lives), REGISTRA_CONFIG, the secrets
+// (REGISTRA_SECRET, REGISTRA_CLIENT_SECRET, REGISTRA_MASTODON_TOKEN) and the variables a *_env key
 // names (vigia_central.token_env; client_id_env and client_secret_env in the providers file).
 //
 //	base_url: https://registra.bolha.io
@@ -37,7 +37,7 @@ import (
 //	trusted_proxies: [172.18.0.1]       # whose X-Forwarded-For the draft API's limit believes
 //	sign_in:
 //	  instance: https://bolha.us
-//	  client_id: abc123                 # the Mastodon app's id (its secret: UPDATES_CLIENT_SECRET)
+//	  client_id: abc123                 # the Mastodon app's id (its secret: REGISTRA_CLIENT_SECRET)
 //	  roles: [Fundador=admin, Magos=editor, Sábios, Protetores]
 //	  providers_file: /config/auth.yaml # goweb's providers file instead of the three above
 //	  sessions_file: /data/sessions.json
@@ -91,21 +91,21 @@ type filePosting struct {
 
 // fileKeys: each file key and the variable it stands for, in the file's order.
 var fileKeys = []struct{ key, env string }{
-	{"base_url", "UPDATES_BASE_URL"},
-	{"lang", "UPDATES_LANG"},
-	{"family", "UPDATES_FAMILY"},
-	{"feed_id_base", "UPDATES_FEED_ID_BASE"},
-	{"link_domains", "UPDATES_LINK_DOMAINS"},
-	{"trusted_proxies", "UPDATES_TRUSTED_PROXIES"},
-	{"sign_in.instance", "UPDATES_INSTANCE"},
-	{"sign_in.client_id", "UPDATES_CLIENT_ID"},
-	{"sign_in.roles", "UPDATES_ROLES"},
-	{"sign_in.providers_file", "UPDATES_AUTH_CONFIG"},
-	{"sign_in.sessions_file", "UPDATES_SESSIONS_FILE"},
-	{"posting.instance", "UPDATES_MASTODON_INSTANCE"},
-	{"posting.visibility", "UPDATES_POST_VISIBILITY"},
-	{"posting.tags", "UPDATES_POST_TAGS"},
-	{"posting.max_chars", "UPDATES_MAX_CHARS"},
+	{"base_url", "REGISTRA_BASE_URL"},
+	{"lang", "REGISTRA_LANG"},
+	{"family", "REGISTRA_FAMILY"},
+	{"feed_id_base", "REGISTRA_FEED_ID_BASE"},
+	{"link_domains", "REGISTRA_LINK_DOMAINS"},
+	{"trusted_proxies", "REGISTRA_TRUSTED_PROXIES"},
+	{"sign_in.instance", "REGISTRA_INSTANCE"},
+	{"sign_in.client_id", "REGISTRA_CLIENT_ID"},
+	{"sign_in.roles", "REGISTRA_ROLES"},
+	{"sign_in.providers_file", "REGISTRA_AUTH_CONFIG"},
+	{"sign_in.sessions_file", "REGISTRA_SESSIONS_FILE"},
+	{"posting.instance", "REGISTRA_MASTODON_INSTANCE"},
+	{"posting.visibility", "REGISTRA_POST_VISIBILITY"},
+	{"posting.tags", "REGISTRA_POST_TAGS"},
+	{"posting.max_chars", "REGISTRA_MAX_CHARS"},
 	// the optional parts append theirs (report.go: vigia_central.*)
 }
 
@@ -114,9 +114,9 @@ var liveKeys = []string{"posting.visibility", "posting.tags", "posting.max_chars
 
 // noFileKey: goweb sign-in variables registra.yaml has no key for. They were read from the
 // environment before 0.12.0; now the providers file (sign_in.providers_file) says these things.
-var noFileKey = []string{"UPDATES_AUTH", "UPDATES_SESSION_TTL", "UPDATES_GLOBAL_ADMINS",
-	"UPDATES_OIDC_ISSUER", "UPDATES_OIDC_SCOPES", "UPDATES_OIDC_ROLES_CLAIM", "UPDATES_OIDC_ORG_ROLES_CLAIM",
-	"UPDATES_OIDC_ROLES_ORG", "UPDATES_OIDC_END_SESSION", "UPDATES_OIDC_PROMPT", "UPDATES_USERS_FILE", "UPDATES_TOTP_LEVEL"}
+var noFileKey = []string{"REGISTRA_AUTH", "REGISTRA_SESSION_TTL", "REGISTRA_GLOBAL_ADMINS",
+	"REGISTRA_OIDC_ISSUER", "REGISTRA_OIDC_SCOPES", "REGISTRA_OIDC_ROLES_CLAIM", "REGISTRA_OIDC_ORG_ROLES_CLAIM",
+	"REGISTRA_OIDC_ROLES_ORG", "REGISTRA_OIDC_END_SESSION", "REGISTRA_OIDC_PROMPT", "REGISTRA_USERS_FILE", "REGISTRA_TOTP_LEVEL"}
 
 // isSetting: a setting variable, which only the file sets (or, without a key, nothing does).
 func isSetting(name string) bool {
@@ -136,7 +136,7 @@ type fileSettings map[string]string
 
 // over is what loadConfigFrom reads: a setting from the file alone (empty when the file leaves
 // it out), anything else from getenv: where the app runs, the secrets, and the variables a
-// *_env key names (even when one is named like a former setting, as UPDATES_CLIENT_ID by
+// *_env key names (even when one is named like a former setting, as REGISTRA_CLIENT_ID by
 // production's providers file).
 func (f fileSettings) over(getenv func(string) string) func(string) string {
 	named := f.envNames()
@@ -152,16 +152,28 @@ func (f fileSettings) over(getenv func(string) string) func(string) string {
 // client_id_env / client_secret_env in the providers file (read loosely here; auth.FromEnv
 // reads it strictly, so a file it can't read is reported there). A name that is a setting
 // never counts, so no *_env key can move a setting back to the environment; the exception is
-// UPDATES_CLIENT_ID, the sign-in app's id, which providers files name.
+// REGISTRA_CLIENT_ID, the sign-in app's id, which providers files name.
 func (f fileSettings) envNames() map[string]bool {
 	out := map[string]bool{}
-	add := func(n string) {
-		if n != "" && (!isSetting(n) || n == "UPDATES_CLIENT_ID") {
-			out[n] = true
+	for _, k := range f.envKeys() {
+		if !isSetting(k.name) || k.name == "REGISTRA_CLIENT_ID" {
+			out[k.name] = true
 		}
 	}
-	add(f["UPDATES_VIGIA_CENTRAL_TOKEN_ENV"])
-	path := f["UPDATES_AUTH_CONFIG"]
+	return out
+}
+
+// envKey is one *_env key of the file or the providers file and the variable it names.
+type envKey struct{ key, name string }
+
+// envKeys lists them as written: vigia_central.token_env, and each provider's client_id_env
+// and client_secret_env (the providers file read loosely: auth.FromEnv reads it strictly).
+func (f fileSettings) envKeys() []envKey {
+	var out []envKey
+	if n := f["REGISTRA_VIGIA_CENTRAL_TOKEN_ENV"]; n != "" {
+		out = append(out, envKey{"vigia_central.token_env", n})
+	}
+	path := f["REGISTRA_AUTH_CONFIG"]
 	if path == "" {
 		return out
 	}
@@ -172,6 +184,7 @@ func (f fileSettings) envNames() map[string]bool {
 	var doc struct {
 		Auth struct {
 			Providers []struct {
+				ID              string `yaml:"id"`
 				ClientIDEnv     string `yaml:"client_id_env"`
 				ClientSecretEnv string `yaml:"client_secret_env"`
 			} `yaml:"providers"`
@@ -180,11 +193,71 @@ func (f fileSettings) envNames() map[string]bool {
 	if yaml.Unmarshal(data, &doc) != nil {
 		return out
 	}
-	for _, p := range doc.Auth.Providers {
-		add(p.ClientIDEnv)
-		add(p.ClientSecretEnv)
+	for i, p := range doc.Auth.Providers {
+		where := fmt.Sprintf("sign_in.providers_file: provider %d", i+1)
+		if p.ID != "" {
+			where = "sign_in.providers_file: provider " + p.ID
+		}
+		if n := strings.TrimSpace(p.ClientIDEnv); n != "" {
+			out = append(out, envKey{where + " client_id_env", n})
+		}
+		if n := strings.TrimSpace(p.ClientSecretEnv); n != "" {
+			out = append(out, envKey{where + " client_secret_env", n})
+		}
 	}
 	return out
+}
+
+// oldPrefix started registra's variables up to 0.12 (as updates; decision 0011).
+const oldPrefix = "UPDATES_"
+
+// newName is an old variable's name under envPrefix.
+func newName(old string) string { return envPrefix + strings.TrimPrefix(old, oldPrefix) }
+
+// checkOldNames refuses every UPDATES_* variable set in the environment (1.0.0, decision
+// 0011): nothing reads them any more, so one left behind would be silently ignored. Each is
+// named with what replaces it, never with its value; an empty one counts as unset.
+func checkOldNames(environ []string) error {
+	var found []string
+	for _, kv := range environ {
+		name, value, _ := strings.Cut(kv, "=")
+		if !strings.HasPrefix(name, oldPrefix) || strings.TrimSpace(value) == "" {
+			continue
+		}
+		found = append(found, oldNameMessage(name))
+	}
+	if len(found) == 0 {
+		return nil
+	}
+	slices.Sort(found)
+	return fmt.Errorf("%s (registra 1.0.0 reads REGISTRA_* names only)", strings.Join(found, "; "))
+}
+
+// oldNameMessage: rename it, or, for a former setting, where it lives now.
+func oldNameMessage(old string) string {
+	n := newName(old)
+	switch {
+	case slices.Contains(noFileKey, n):
+		return old + " is no longer read: say it in the providers file (sign_in.providers_file)"
+	case isSetting(n) && n != "REGISTRA_CLIENT_ID": // the client id is also a providers file's variable
+		return old + " is no longer read: set " + keyOf(n) + " in registra.yaml"
+	}
+	return old + " is no longer read: rename it to " + n
+}
+
+// checkOldEnvKeys refuses a *_env key that names an UPDATES_* variable: the variable would be
+// refused at start, so the key must name its new name (and the environment hold it).
+func (f fileSettings) checkOldEnvKeys() error {
+	var found []string
+	for _, k := range f.envKeys() {
+		if strings.HasPrefix(k.name, oldPrefix) {
+			found = append(found, k.key+" names "+k.name+", which is no longer read: rename it to "+newName(k.name)+" (in the file and in the environment)")
+		}
+	}
+	if len(found) == 0 {
+		return nil
+	}
+	return fmt.Errorf("%s", strings.Join(found, "; "))
 }
 
 // checkEnv refuses a former setting variable in the environment (0.12.0, decision 0010): the
@@ -193,10 +266,13 @@ func (f fileSettings) envNames() map[string]bool {
 func checkEnv(f fileSettings, lookup func(string) (string, bool)) error {
 	// the providers file names variables the list below would otherwise refuse: if it can't be
 	// read, say that first (key and path only)
-	if path := f["UPDATES_AUTH_CONFIG"]; path != "" {
+	if path := f["REGISTRA_AUTH_CONFIG"]; path != "" {
 		if _, err := auth.ReadConfigFile(path); err != nil {
 			return fmt.Errorf("sign_in.providers_file: cannot read %s (remove the key to sign in with sign_in.instance, client_id and roles)", path)
 		}
+	}
+	if err := f.checkOldEnvKeys(); err != nil {
+		return err
 	}
 	named := f.envNames()
 	var found []string
@@ -217,7 +293,7 @@ func checkEnv(f fileSettings, lookup func(string) (string, bool)) error {
 	if len(found) == 0 {
 		return nil
 	}
-	return fmt.Errorf("settings are read only from registra.yaml (UPDATES_CONFIG) since 0.12.0; remove from the environment and set in the file: %s",
+	return fmt.Errorf("settings are read only from registra.yaml (REGISTRA_CONFIG) since 0.12.0; remove from the environment and set in the file: %s",
 		strings.Join(found, ", "))
 }
 
@@ -250,8 +326,8 @@ func parseConfigFile(data []byte) (fileSettings, error) {
 		f[env] = strings.TrimSpace(*v)
 		return nil
 	}
-	errs := []error{str("UPDATES_BASE_URL", fc.BaseURL), str("UPDATES_LANG", fc.Lang),
-		str("UPDATES_FAMILY", fc.Family), str("UPDATES_FEED_ID_BASE", fc.FeedIDBase)}
+	errs := []error{str("REGISTRA_BASE_URL", fc.BaseURL), str("REGISTRA_LANG", fc.Lang),
+		str("REGISTRA_FAMILY", fc.Family), str("REGISTRA_FEED_ID_BASE", fc.FeedIDBase)}
 	if fc.LinkDomains != nil {
 		for _, d := range fc.LinkDomains {
 			if strings.ContainsAny(d, " ,") || strings.TrimSpace(d) == "" {
@@ -259,7 +335,7 @@ func parseConfigFile(data []byte) (fileSettings, error) {
 				break
 			}
 		}
-		f["UPDATES_LINK_DOMAINS"] = strings.Join(fc.LinkDomains, ",")
+		f["REGISTRA_LINK_DOMAINS"] = strings.Join(fc.LinkDomains, ",")
 	}
 	if fc.Proxies != nil {
 		for _, p := range fc.Proxies {
@@ -268,11 +344,11 @@ func parseConfigFile(data []byte) (fileSettings, error) {
 				break
 			}
 		}
-		f["UPDATES_TRUSTED_PROXIES"] = strings.Join(fc.Proxies, ",")
+		f["REGISTRA_TRUSTED_PROXIES"] = strings.Join(fc.Proxies, ",")
 	}
 	if fc.SignIn != nil {
-		errs = append(errs, str("UPDATES_INSTANCE", fc.SignIn.Instance), str("UPDATES_CLIENT_ID", fc.SignIn.ClientID),
-			str("UPDATES_AUTH_CONFIG", fc.SignIn.ProvidersFile), str("UPDATES_SESSIONS_FILE", fc.SignIn.SessionsFile))
+		errs = append(errs, str("REGISTRA_INSTANCE", fc.SignIn.Instance), str("REGISTRA_CLIENT_ID", fc.SignIn.ClientID),
+			str("REGISTRA_AUTH_CONFIG", fc.SignIn.ProvidersFile), str("REGISTRA_SESSIONS_FILE", fc.SignIn.SessionsFile))
 		if fc.SignIn.Roles != nil {
 			for _, r := range fc.SignIn.Roles {
 				if strings.Contains(r, ",") || strings.TrimSpace(r) == "" {
@@ -280,14 +356,14 @@ func parseConfigFile(data []byte) (fileSettings, error) {
 					break
 				}
 			}
-			f["UPDATES_ROLES"] = strings.Join(fc.SignIn.Roles, ",")
+			f["REGISTRA_ROLES"] = strings.Join(fc.SignIn.Roles, ",")
 		}
 	}
 	for _, parse := range fileParses {
 		errs = append(errs, parse(fc, f))
 	}
 	if fc.Posting != nil {
-		errs = append(errs, str("UPDATES_MASTODON_INSTANCE", fc.Posting.Instance), str("UPDATES_POST_VISIBILITY", fc.Posting.Visibility))
+		errs = append(errs, str("REGISTRA_MASTODON_INSTANCE", fc.Posting.Instance), str("REGISTRA_POST_VISIBILITY", fc.Posting.Visibility))
 		if fc.Posting.Tags != nil {
 			for _, t := range fc.Posting.Tags {
 				if strings.ContainsAny(t, " ,") {
@@ -295,10 +371,10 @@ func parseConfigFile(data []byte) (fileSettings, error) {
 					break
 				}
 			}
-			f["UPDATES_POST_TAGS"] = strings.Join(fc.Posting.Tags, " ")
+			f["REGISTRA_POST_TAGS"] = strings.Join(fc.Posting.Tags, " ")
 		}
 		if fc.Posting.MaxChars != nil {
-			f["UPDATES_MAX_CHARS"] = strconv.Itoa(*fc.Posting.MaxChars)
+			f["REGISTRA_MAX_CHARS"] = strconv.Itoa(*fc.Posting.MaxChars)
 		}
 	}
 	for _, err := range errs {
@@ -311,15 +387,15 @@ func parseConfigFile(data []byte) (fileSettings, error) {
 	if _, err := loadConfigFrom(only, false); err != nil {
 		return nil, fileError(err)
 	}
-	if v, ok := f["UPDATES_ROLES"]; ok {
+	if v, ok := f["REGISTRA_ROLES"]; ok {
 		if _, err := auth.ParseRoles(v); err != nil {
 			return nil, fmt.Errorf("sign_in.roles: %v", err)
 		}
 	}
-	if v, ok := f["UPDATES_BASE_URL"]; ok && !strings.HasPrefix(v, "https://") && !strings.HasPrefix(v, "http://127.0.0.1") {
+	if v, ok := f["REGISTRA_BASE_URL"]; ok && !strings.HasPrefix(v, "https://") && !strings.HasPrefix(v, "http://127.0.0.1") {
 		return nil, fmt.Errorf("base_url: an https URL")
 	}
-	for _, env := range []string{"UPDATES_INSTANCE", "UPDATES_FEED_ID_BASE"} {
+	for _, env := range []string{"REGISTRA_INSTANCE", "REGISTRA_FEED_ID_BASE"} {
 		if v, ok := f[env]; ok && !strings.HasPrefix(v, "https://") {
 			return nil, fmt.Errorf("%s: an https URL", keyOf(env))
 		}
@@ -336,8 +412,8 @@ func keyOf(env string) string {
 	return env
 }
 
-// fileError says a variable's error in the file's words: "UPDATES_LANG must be..." → "lang must be...".
-// Longer names first, so UPDATES_INSTANCE_NAME is not read as UPDATES_INSTANCE.
+// fileError says a variable's error in the file's words: "REGISTRA_LANG must be..." → "lang must be...".
+// Longer names first, so REGISTRA_INSTANCE_NAME is not read as REGISTRA_INSTANCE.
 func fileError(err error) error {
 	if err == nil {
 		return nil
@@ -351,7 +427,7 @@ func fileError(err error) error {
 	return fmt.Errorf("%s", msg)
 }
 
-// configFile is the server's view of registra.yaml: the reloader (nil when UPDATES_CONFIG is not
+// configFile is the server's view of registra.yaml: the reloader (nil when REGISTRA_CONFIG is not
 // set: the commands run on the defaults; the server refuses to start), and the keys changed since start that wait for a restart.
 type configFile struct {
 	rl *confkit.Reloader[fileSettings]
@@ -361,15 +437,15 @@ type configFile struct {
 	pending []string
 }
 
-// openConfigFile reads UPDATES_CONFIG, if set, with the last good copy in the database.
+// openConfigFile reads REGISTRA_CONFIG, if set, with the last good copy in the database.
 func openConfigFile(st *store) (*configFile, error) {
-	path := os.Getenv("UPDATES_CONFIG")
+	path := os.Getenv("REGISTRA_CONFIG")
 	if path == "" {
 		return &configFile{}, nil
 	}
 	rl, err := confkit.NewReloader(path, confkit.Options{LastGood: confkit.DBLastGood{DB: st.db.DB}, Settle: configSettle}, parseConfigFile)
 	if err != nil {
-		return nil, fmt.Errorf("UPDATES_CONFIG %s: %v", path, err)
+		return nil, fmt.Errorf("REGISTRA_CONFIG %s: %v", path, err)
 	}
 	f, _ := rl.Current()
 	return &configFile{rl: rl, started: f}, nil

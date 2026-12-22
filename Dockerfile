@@ -15,9 +15,9 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.build=${BUILD}" -o 
 FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=build /registra /registra
 USER 65532:65532
-# The draft tokens (and the SQLite file when UPDATES_DB is not set): mount a volume here.
-ENV UPDATES_DATA_DIR=/data
+# The draft tokens (and the SQLite file when REGISTRA_DB is not set): mount a volume here.
+ENV REGISTRA_DATA_DIR=/data
 EXPOSE 8080
-# -healthcheck follows UPDATES_LISTEN, so changing the port keeps the check right.
+# -healthcheck follows REGISTRA_LISTEN, so changing the port keeps the check right.
 HEALTHCHECK --interval=30s --timeout=3s --retries=3 CMD ["/registra", "-healthcheck"]
 ENTRYPOINT ["/registra"]

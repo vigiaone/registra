@@ -197,7 +197,7 @@ func validate(r *Round) []FieldError {
 	return errs
 }
 
-// linkDomains: the only addresses a post may show (UPDATES_LINK_DOMAINS, set once at start,
+// linkDomains: the only addresses a post may show (REGISTRA_LINK_DOMAINS, set once at start,
 // before serving). A domain also allows its subdomains. A post on the official account never
 // points somewhere else, even if an agent proposes it. Empty: any public host name (never an
 // IP address).
@@ -233,14 +233,14 @@ func linkHost(hostPath string) bool {
 	return false
 }
 
-// parseLinkDomains reads UPDATES_LINK_DOMAINS: domains separated by commas or spaces, such as
+// parseLinkDomains reads REGISTRA_LINK_DOMAINS: domains separated by commas or spaces, such as
 // "example.org, example.net". Empty: any host.
 func parseLinkDomains(v string) ([]string, error) {
 	var out []string
 	for _, d := range strings.FieldsFunc(strings.ToLower(v), func(r rune) bool { return r == ',' || r == ' ' }) {
 		d = strings.TrimPrefix(strings.TrimSpace(d), ".")
 		if !reHost.MatchString(d) || strings.Contains(d, "/") {
-			return nil, fmt.Errorf("UPDATES_LINK_DOMAINS must be domains like example.org, separated by commas, got %q", d)
+			return nil, fmt.Errorf("REGISTRA_LINK_DOMAINS must be domains like example.org, separated by commas, got %q", d)
 		}
 		out = append(out, d)
 	}

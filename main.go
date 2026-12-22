@@ -75,10 +75,16 @@ var (
 	commands = map[string]func(cfg config, args []string, out io.Writer) error{}
 )
 
-// envPrefix starts every variable registra reads (decision 0011 renames it). It names
-// variables only: the identities production depends on (cookies, token prefix, files,
-// database) never follow it (TestProductionIdentity).
-const envPrefix = "UPDATES_"
+// envPrefix starts every variable registra reads (REGISTRA_ since 1.0.0, decision 0011; it was
+// UPDATES_, which refuses start: checkOldNames). It names variables only: the identities
+// production depends on (cookies, token prefix, files, database) never follow it
+// (TestProductionIdentity).
+const envPrefix = "REGISTRA_"
+
+// authApp is goweb's App, which names the sign-in cookies (__Host-updates...) and is mixed into
+// their signature. auth.FromEnv derives it from the prefix; it stays the name the cookies had
+// before the rename, so the sessions open survive it (decision 0011).
+const authApp = "updates"
 
 func env(key, fallback string) string {
 	if v := os.Getenv(key); v != "" {
@@ -87,13 +93,13 @@ func env(key, fallback string) string {
 	return fallback
 }
 
-// dbTarget is where the database is: UPDATES_DB, or updates.db in UPDATES_DATA_DIR. Only the
+// dbTarget is where the database is: REGISTRA_DB, or updates.db in REGISTRA_DATA_DIR. Only the
 // environment sets it (the database holds registra.yaml's last good copy).
 func dbTarget(get func(string) string) string {
-	if v := get("UPDATES_DB"); v != "" {
+	if v := get("REGISTRA_DB"); v != "" {
 		return v
 	}
-	dir := get("UPDATES_DATA_DIR")
+	dir := get("REGISTRA_DATA_DIR")
 	if dir == "" {
 		dir = "data"
 	}
@@ -112,49 +118,49 @@ func loadConfigFrom(get func(string) string, withAuth bool) (config, error) {
 		return fallback
 	}
 	c := config{
-		listen:     env("UPDATES_LISTEN", ":8080"),
-		lang:       env("UPDATES_LANG", "pt"),
-		family:     env("UPDATES_FAMILY", "bolha"),
-		dataDir:    env("UPDATES_DATA_DIR", "data"),
-		baseURL:    strings.TrimRight(env("UPDATES_BASE_URL", ""), "/"),
-		instance:   strings.TrimRight(get("UPDATES_MASTODON_INSTANCE"), "/"),
-		token:      strings.TrimSpace(get("UPDATES_MASTODON_TOKEN")),
-		visibility: env("UPDATES_POST_VISIBILITY", "public"),
+		listen:     env("REGISTRA_LISTEN", ":8080"),
+		lang:       env("REGISTRA_LANG", "pt"),
+		family:     env("REGISTRA_FAMILY", "bolha"),
+		dataDir:    env("REGISTRA_DATA_DIR", "data"),
+		baseURL:    strings.TrimRight(env("REGISTRA_BASE_URL", ""), "/"),
+		instance:   strings.TrimRight(get("REGISTRA_MASTODON_INSTANCE"), "/"),
+		token:      strings.TrimSpace(get("REGISTRA_MASTODON_TOKEN")),
+		visibility: env("REGISTRA_POST_VISIBILITY", "public"),
 	}
 	c.db = dbTarget(get)
-	c.feedIDBase = strings.TrimRight(get("UPDATES_FEED_ID_BASE"), "/")
-	c.roles, c.signIn = get("UPDATES_ROLES"), strings.TrimRight(get("UPDATES_INSTANCE"), "/")
-	tags, err := parseTags(get("UPDATES_POST_TAGS"))
+	c.feedIDBase = strings.TrimRight(get("REGISTRA_FEED_ID_BASE"), "/")
+	c.roles, c.signIn = get("REGISTRA_ROLES"), strings.TrimRight(get("REGISTRA_INSTANCE"), "/")
+	tags, err := parseTags(get("REGISTRA_POST_TAGS"))
 	if err != nil {
 		return c, err
 	}
 	c.tags = tags
 	if c.family != "bolha" && c.family != "gcn" {
-		return c, fmt.Errorf("UPDATES_FAMILY must be bolha or gcn, got %q", c.family)
+		return c, fmt.Errorf("REGISTRA_FAMILY must be bolha or gcn, got %q", c.family)
 	}
 	if _, _, err := net.SplitHostPort(c.listen); err != nil {
-		return c, fmt.Errorf("UPDATES_LISTEN must be host:port or :port, got %q", c.listen)
+		return c, fmt.Errorf("REGISTRA_LISTEN must be host:port or :port, got %q", c.listen)
 	}
 	if _, ok := translations[c.lang]; !ok {
-		return c, fmt.Errorf("UPDATES_LANG must be pt or en, got %q", c.lang)
+		return c, fmt.Errorf("REGISTRA_LANG must be pt or en, got %q", c.lang)
 	}
 	if c.instance != "" && !strings.HasPrefix(c.instance, "https://") {
-		return c, fmt.Errorf("UPDATES_MASTODON_INSTANCE must be an https URL, got %q", c.instance)
+		return c, fmt.Errorf("REGISTRA_MASTODON_INSTANCE must be an https URL, got %q", c.instance)
 	}
 	if c.token != "" && c.instance == "" {
-		return c, fmt.Errorf("UPDATES_MASTODON_INSTANCE is required with UPDATES_MASTODON_TOKEN: the https URL of the posting account's instance")
+		return c, fmt.Errorf("REGISTRA_MASTODON_INSTANCE is required with REGISTRA_MASTODON_TOKEN: the https URL of the posting account's instance")
 	}
-	if c.links, err = parseLinkDomains(get("UPDATES_LINK_DOMAINS")); err != nil {
+	if c.links, err = parseLinkDomains(get("REGISTRA_LINK_DOMAINS")); err != nil {
 		return c, err
 	}
 	switch c.visibility {
 	case "public", "unlisted", "private", "direct":
 	default:
-		return c, fmt.Errorf("UPDATES_POST_VISIBILITY must be public, unlisted, private or direct, got %q", c.visibility)
+		return c, fmt.Errorf("REGISTRA_POST_VISIBILITY must be public, unlisted, private or direct, got %q", c.visibility)
 	}
-	n, err := strconv.Atoi(env("UPDATES_MAX_CHARS", "2400"))
+	n, err := strconv.Atoi(env("REGISTRA_MAX_CHARS", "2400"))
 	if err != nil || n < 200 || n > 100000 {
-		return c, fmt.Errorf("UPDATES_MAX_CHARS must be a number from 200 to 100000 (the instance's post limit)")
+		return c, fmt.Errorf("REGISTRA_MAX_CHARS must be a number from 200 to 100000 (the instance's post limit)")
 	}
 	c.maxChars = n
 	for _, load := range configLoads {
@@ -162,13 +168,14 @@ func loadConfigFrom(get func(string) string, withAuth bool) (config, error) {
 			return c, err
 		}
 	}
-	if c.proxies, err = auth.ParseProxies(get("UPDATES_TRUSTED_PROXIES")); err != nil {
-		return c, fmt.Errorf("UPDATES_TRUSTED_PROXIES: %w", err)
+	if c.proxies, err = auth.ParseProxies(get("REGISTRA_TRUSTED_PROXIES")); err != nil {
+		return c, fmt.Errorf("REGISTRA_TRUSTED_PROXIES: %w", err)
 	}
 	if withAuth {
 		if c.auth, err = auth.FromEnv(strings.TrimSuffix(envPrefix, "_"), get, c.dataDir); err != nil {
 			return c, err
 		}
+		c.auth.App = authApp
 		if err := noLocalAccounts(c.auth); err != nil {
 			return c, err
 		}
@@ -182,7 +189,7 @@ func loadConfigFrom(get func(string) string, withAuth bool) (config, error) {
 func noLocalAccounts(c auth.Config) error {
 	for _, p := range append([]auth.Provider{c.Provider}, c.Providers...) {
 		if _, ok := p.(*auth.Local); ok {
-			return fmt.Errorf("UPDATES_AUTH_CONFIG: local accounts are not supported here; sign in with mastodon or oidc")
+			return fmt.Errorf("REGISTRA_AUTH_CONFIG: local accounts are not supported here; sign in with mastodon or oidc")
 		}
 	}
 	return nil
@@ -191,20 +198,20 @@ func noLocalAccounts(c auth.Config) error {
 // hashtag is one Mastodon hashtag: # and then letters, digits or _.
 var hashtag = regexp.MustCompile(`^#[\p{L}\p{N}_]+$`)
 
-// parseTags checks UPDATES_POST_TAGS (hashtags separated by spaces or commas) and gives them
+// parseTags checks REGISTRA_POST_TAGS (hashtags separated by spaces or commas) and gives them
 // back separated by one space.
 func parseTags(v string) (string, error) {
 	tags := strings.FieldsFunc(v, func(r rune) bool { return r == ' ' || r == ',' })
 	for _, t := range tags {
 		if !hashtag.MatchString(t) {
-			return "", fmt.Errorf("UPDATES_POST_TAGS must be hashtags like #bolhaverso, got %q", t)
+			return "", fmt.Errorf("REGISTRA_POST_TAGS must be hashtags like #bolhaverso, got %q", t)
 		}
 	}
 	return strings.Join(tags, " "), nil
 }
 
 // healthURL is where the container healthcheck finds the server. It follows
-// UPDATES_LISTEN: a wildcard or empty host means "this machine".
+// REGISTRA_LISTEN: a wildcard or empty host means "this machine".
 func healthURL(listen string) (string, error) {
 	host, port, err := net.SplitHostPort(listen)
 	if err != nil {
@@ -218,7 +225,7 @@ func healthURL(listen string) (string, error) {
 }
 
 func healthcheck() int {
-	u, err := healthURL(env("UPDATES_LISTEN", ":8080"))
+	u, err := healthURL(env("REGISTRA_LISTEN", ":8080"))
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
@@ -281,8 +288,8 @@ func newServer(cfg config, st *store, tmpl *template.Template) (*server, error) 
 // usage grows with the optional parts' commands (report.go adds report-all).
 var usage = `registra: the bolha's release log.
 
-  registra                      serve (settings: registra.yaml named by UPDATES_CONFIG; secrets
-                                in the environment: config.example.yaml, registra.env.example)
+  registra                      serve (settings: registra.yaml named by REGISTRA_CONFIG; secrets
+                                in the environment: config.example.yaml, panel.env.example)
   registra -healthcheck         probe the local server (container healthcheck)
   registra token add <name> [--days N] | token list | token revoke <id>
                                 draft tokens for agents (printed once)
@@ -291,7 +298,7 @@ var usage = `registra: the bolha's release log.
   registra security <round-id> <app> on|off
                                 correct the security mark of a published item (site only)
   registra import-sqlite <updates.db>
-                                copy a SQLite database into an empty PostgreSQL one (UPDATES_DB)
+                                copy a SQLite database into an empty PostgreSQL one (REGISTRA_DB)
 `
 
 func main() {
@@ -308,14 +315,18 @@ func main() {
 	if *health {
 		os.Exit(healthcheck())
 	}
+	// an UPDATES_* name first: UPDATES_DB left behind would otherwise open a SQLite file
+	if err := checkOldNames(os.Environ()); err != nil {
+		log.Fatal(err)
+	}
 	// the database first (only the environment says where): registra.yaml's last good copy lives there
 	st, err := openStore(dbTarget(os.Getenv))
 	if err != nil {
 		log.Fatal(err)
 	}
 	defer st.Close()
-	if os.Getenv("UPDATES_CONFIG") == "" {
-		log.Fatal("UPDATES_CONFIG is required: the path of registra.yaml, which holds every setting that is not a secret (config.example.yaml)")
+	if os.Getenv("REGISTRA_CONFIG") == "" {
+		log.Fatal("REGISTRA_CONFIG is required: the path of registra.yaml, which holds every setting that is not a secret (config.example.yaml)")
 	}
 	cf, err := openConfigFile(st)
 	if err != nil {
@@ -381,15 +392,18 @@ func main() {
 
 func runCommand(args []string, out io.Writer) error {
 	// the commands read registra.yaml as it is now (no last good copy: they fail on a bad file);
-	// without UPDATES_CONFIG they run on the defaults
+	// without REGISTRA_CONFIG they run on the defaults
+	if err := checkOldNames(os.Environ()); err != nil {
+		return err
+	}
 	f := fileSettings{}
-	if path := os.Getenv("UPDATES_CONFIG"); path != "" {
+	if path := os.Getenv("REGISTRA_CONFIG"); path != "" {
 		data, err := confkit.Read(path)
 		if err != nil {
-			return fmt.Errorf("UPDATES_CONFIG: %v", err)
+			return fmt.Errorf("REGISTRA_CONFIG: %v", err)
 		}
 		if f, err = parseConfigFile(data); err != nil {
-			return fmt.Errorf("UPDATES_CONFIG %s: %v", path, err)
+			return fmt.Errorf("REGISTRA_CONFIG %s: %v", path, err)
 		}
 	}
 	if err := checkEnv(f, os.LookupEnv); err != nil {

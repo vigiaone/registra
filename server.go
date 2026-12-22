@@ -27,7 +27,7 @@ type server struct {
 	masto    *mastodon
 	now      func() time.Time
 
-	file *configFile                  // registra.yaml, when UPDATES_CONFIG is set
+	file *configFile                  // registra.yaml, when REGISTRA_CONFIG is set
 	live atomic.Pointer[postSettings] // what registra.yaml may change while running
 
 	locksMu    sync.Mutex            // guards roundLocks

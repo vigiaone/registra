@@ -23,12 +23,12 @@ func TestLogoutEndsTheSession(t *testing.T) {
 	}
 }
 
-// TestSessionsFileInDataDir: the ended sessions are kept in <UPDATES_DATA_DIR>/sessions.json,
+// TestSessionsFileInDataDir: the ended sessions are kept in <REGISTRA_DATA_DIR>/sessions.json,
 // on the volume the draft tokens use, so they stay ended after a restart;
 // sign_in.sessions_file moves it.
 func TestSessionsFileInDataDir(t *testing.T) {
 	dir := t.TempDir()
-	env := map[string]string{"UPDATES_DATA_DIR": dir, "UPDATES_SECRET": strings.Repeat("s", 32), "UPDATES_CLIENT_SECRET": "secret"}
+	env := map[string]string{"REGISTRA_DATA_DIR": dir, "REGISTRA_SECRET": strings.Repeat("s", 32), "REGISTRA_CLIENT_SECRET": "secret"}
 	doc := "base_url: https://updates.test\nsign_in:\n  instance: https://example.social\n  client_id: id\n  roles: [Owner=admin]\n"
 	load := func(doc string) (config, error) {
 		f, err := parseConfigFile([]byte(doc))

@@ -9,7 +9,7 @@ package main
 // It plugs in through init below; nothing else calls it. To remove it: delete this file and
 // report_test.go, the lines marked "remove this line with report.go" (config in main.go,
 // fileConfig in config_file.go) and the commented keys in config.example.yaml and
-// registra.env.example. An existing database keeps the goweb-report migration as
+// panel.env.example. An existing database keeps the goweb-report migration as
 // applied, harmless.
 
 import (
@@ -30,9 +30,9 @@ func init() {
 	optionalSQLite = append(optionalSQLite, report.Schema)
 	optionalPG = append(optionalPG, report.PostgresMigrations...)
 	fileKeys = append(fileKeys,
-		struct{ key, env string }{"vigia_central.url", "UPDATES_VIGIA_CENTRAL_URL"},
-		struct{ key, env string }{"vigia_central.token_env", "UPDATES_VIGIA_CENTRAL_TOKEN_ENV"},
-		struct{ key, env string }{"instance_name", "UPDATES_INSTANCE_NAME"})
+		struct{ key, env string }{"vigia_central.url", "REGISTRA_VIGIA_CENTRAL_URL"},
+		struct{ key, env string }{"vigia_central.token_env", "REGISTRA_VIGIA_CENTRAL_TOKEN_ENV"},
+		struct{ key, env string }{"instance_name", "REGISTRA_INSTANCE_NAME"})
 	fileParses = append(fileParses, parseReportFile)
 	configLoads = append(configLoads, loadReportConfig)
 	serveStarts = append(serveStarts, startReporting)
@@ -57,11 +57,11 @@ type reportConfig struct {
 
 // loadReportConfig reads the reporting settings through get (loadConfigFrom).
 func loadReportConfig(c *config, get func(string) string) error {
-	c.central = report.Settings{URL: strings.TrimSpace(get("UPDATES_VIGIA_CENTRAL_URL")), TokenEnv: strings.TrimSpace(get("UPDATES_VIGIA_CENTRAL_TOKEN_ENV"))}
-	if err := c.central.Check("UPDATES_VIGIA_CENTRAL"); err != nil {
+	c.central = report.Settings{URL: strings.TrimSpace(get("REGISTRA_VIGIA_CENTRAL_URL")), TokenEnv: strings.TrimSpace(get("REGISTRA_VIGIA_CENTRAL_TOKEN_ENV"))}
+	if err := c.central.Check("REGISTRA_VIGIA_CENTRAL"); err != nil {
 		return err
 	}
-	c.instanceName = get("UPDATES_INSTANCE_NAME")
+	c.instanceName = get("REGISTRA_INSTANCE_NAME")
 	if c.instanceName == "" {
 		c.instanceName, _ = os.Hostname()
 	}
@@ -82,7 +82,7 @@ func parseReportFile(fc fileConfig, f fileSettings) error {
 		if strings.TrimSpace(*fc.InstanceName) == "" {
 			return fmt.Errorf("instance_name: empty (leave the key out instead)")
 		}
-		f["UPDATES_INSTANCE_NAME"] = strings.TrimSpace(*fc.InstanceName)
+		f["REGISTRA_INSTANCE_NAME"] = strings.TrimSpace(*fc.InstanceName)
 	}
 	if fc.VigiaCentral == nil {
 		return nil
@@ -91,8 +91,8 @@ func parseReportFile(fc fileConfig, f fileSettings) error {
 		return err
 	}
 	if fc.VigiaCentral.Enabled() {
-		f["UPDATES_VIGIA_CENTRAL_URL"] = fc.VigiaCentral.URL
-		f["UPDATES_VIGIA_CENTRAL_TOKEN_ENV"] = fc.VigiaCentral.TokenEnv
+		f["REGISTRA_VIGIA_CENTRAL_URL"] = fc.VigiaCentral.URL
+		f["REGISTRA_VIGIA_CENTRAL_TOKEN_ENV"] = fc.VigiaCentral.TokenEnv
 	}
 	return nil
 }

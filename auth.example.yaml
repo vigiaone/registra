@@ -1,0 +1,26 @@
+# registra's providers file (goweb auth): copy it to config/auth.yaml and set, in
+# config/registra.yaml, sign_in.providers_file: /config/auth.yaml (it replaces sign_in.instance,
+# client_id and roles). No secrets here: each *_env key holds the name of a variable in
+# panel.env. registra signs in through Mastodon or OIDC only (a local provider is refused). The
+# provider ids own the sessions: keep them when you edit the file.
+auth:
+  providers:
+    - id: mastodon
+      type: mastodon
+      label: bolha.us
+      instance: https://bolha.us
+      client_id_env: REGISTRA_CLIENT_ID
+      client_secret_env: REGISTRA_CLIENT_SECRET
+      roles: {Fundador: admin, Magos: editor, Sábios: viewer, Protetores: viewer}
+    # an OIDC provider (Zitadel here), optional
+    - id: vigia
+      type: oidc
+      label: Vigia
+      issuer: https://central.vigia.example
+      client_id_env: REGISTRA_LOGIN_CLIENT_ID
+      client_secret_env: REGISTRA_LOGIN_CLIENT_SECRET
+      scopes: [openid, profile, email]
+      roles_claim: "urn:zitadel:iam:org:project:000000000000000000:roles"
+      roles_org: "000000000000000000"
+      roles: {owner: admin, admin: admin, editor: editor, viewer: viewer}
+      end_session: true
