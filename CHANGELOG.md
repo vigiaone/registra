@@ -29,17 +29,22 @@ All notable changes to registra (called updates up to 0.4). Versions follow
 - `registra.yaml` needs no change: no key was renamed.
 
 ### Upgrading
-Do it in one go, with the new image: 0.12 refuses the new names (it does not read them) and 1.0
-refuses the old ones.
-1. In the env file, rename every `UPDATES_` to `REGISTRA_` (the values stay):
-   `sed -i 's/^UPDATES_/REGISTRA_/' panel.env db.env`.
-2. In the providers file, rename the variables the `*_env` keys name:
-   `sed -i 's/_env: UPDATES_/_env: REGISTRA_/' config/auth.yaml`.
-3. With compose: `mv registra.env panel.env` and take the new `docker-compose.yml`
-   (`env_file: panel.env`, `REGISTRA_DB`, `REGISTRA_DATA_DIR`, `REGISTRA_CONFIG`).
-4. Pin the 1.0.0 image and restart. The log says `registra 1.0.0-<build> listening on :8080`; a name left
-   behind is listed in the refusal.
-
+- Do it in one stop: 0.12 does not read the new names and 1.0 refuses the old ones. Stop
+   registra, rename, start the 1.0.0 image. Rollback is the reverse rename and the old image.
+- With docker compose (this repository's install): `mv registra.env panel.env`, then
+   `sed -i 's/^UPDATES_/REGISTRA_/' panel.env`, and take the new `docker-compose.yml`
+   (`env_file: panel.env`, `REGISTRA_DB`, `REGISTRA_DATA_DIR`, `REGISTRA_CONFIG`). With a
+   providers file: `sed -i 's/_env: UPDATES_/_env: REGISTRA_/' config/auth.yaml`.
+- On a host laid out as go-app-template's 0004 says (`/etc/registra/`): `mv registra.env
+   panel.env` and `mv conf config` (if the settings folder was `conf/`), then
+   `sed -i 's/^UPDATES_/REGISTRA_/' panel.env db.env` and
+   `sed -i 's/_env: UPDATES_/_env: REGISTRA_/' config/auth.yaml`; mount
+   `/etc/registra/config:/config:ro` and pass `--env-file /etc/registra/panel.env --env-file
+   /etc/registra/db.env`. Change the script that writes these files in the same change, or its
+   next run writes the old names back.
+- `registra.yaml` needs no change (`providers_file: /config/auth.yaml` stays).
+- Start 1.0.0. The log says `registra 1.0.0-<build> listening on :8080`; a name left behind is
+   listed in the refusal, and nothing else starts.
 
 ## 0.12.0 — 2026-12-21
 
