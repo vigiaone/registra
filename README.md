@@ -160,6 +160,7 @@ Fill in the rest of `panel.env` (`REGISTRA_SECRET` with `openssl rand -hex 32`) 
 docker compose up -d
 docker compose logs registra   # "registra X listening on :8080 (posting on)"; "off" without a posting token
 curl -s http://127.0.0.1:8080/healthz            # ok
+curl -s http://127.0.0.1:8080/readyz     # "not ready" while the database is down
 curl -s http://127.0.0.1:8080/api/v1/health      # "status": "ok", with the database check
 ```
 

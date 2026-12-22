@@ -4,6 +4,15 @@ All notable changes to registra (called updates up to 0.4). Versions follow
 [SemVer](https://semver.org/); images are published as
 `registry.gutocarvalho.net/images/registra:<version>-<build>`.
 
+## 1.2.0 — 2026-12-22
+
+### Added
+- `/livez` and `/readyz`, for Kubernetes: the first says the process answers, the second that it
+  can take requests (its database answers and it is not stopping). `/healthz` still answers 503 when the database is down.
+
+### Fixed
+- Stopping or updating the app no longer cuts the requests it was still answering.
+
 ## 1.1.0 — 2026-12-22
 
 ### Added

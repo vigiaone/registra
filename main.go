@@ -30,6 +30,7 @@ import (
 
 	"gitlab.gutocarvalho.net/open/base/goweb/auth"
 	"gitlab.gutocarvalho.net/open/base/goweb/confkit"
+	"gitlab.gutocarvalho.net/open/base/goweb/probe"
 )
 
 //go:embed templates/*.html
@@ -269,6 +270,8 @@ func newServer(cfg config, st *store, tmpl *template.Template) (*server, error) 
 	tk.TrustedProxies = cfg.proxies
 	s := &server{cfg: cfg, tmpl: tmpl, st: st, tokens: tk, now: time.Now,
 		masto: &mastodon{instance: cfg.instance, token: cfg.token, client: &http.Client{Timeout: 15 * time.Second}}}
+	s.probes = probe.New()
+	s.probes.Check("database", st.db.PingContext)
 	s.setPosting(cfg)
 	s.searches = make(chan struct{}, searchSlots)
 	ac := cfg.auth
@@ -382,19 +385,11 @@ func main() {
 	if cf.rl != nil {
 		go cf.rl.Run(ctx, configEvery, s.applyConfig, func(err error) { log.Printf("config: refused, the last good one stays: %v", err) })
 	}
-	go func() {
-		<-ctx.Done()
-		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		if err := srv.Shutdown(shutdown); err != nil {
-			log.Printf("shutdown: %v", err)
-		}
-	}()
 	if err := m.Start(ctx, cfg.metrics.Listen); err != nil {
 		logkit.Fatal(err)
 	}
 	log.Printf("registra %s listening on %s (posting %s)", version, cfg.listen, map[bool]string{true: "on", false: "off"}[s.masto.enabled()])
-	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+	if err := s.probes.Serve(ctx, srv); err != nil {
 		logkit.Fatal(err)
 	}
 }

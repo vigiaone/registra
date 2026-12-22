@@ -15,10 +15,12 @@ import (
 	"time"
 
 	"gitlab.gutocarvalho.net/open/base/goweb/auth"
+	"gitlab.gutocarvalho.net/open/base/goweb/probe"
 	"gitlab.gutocarvalho.net/open/vigia/registra/internal/relnotes"
 )
 
 type server struct {
+	probes   *probe.Probes // /livez, /readyz and the stop
 	searches chan struct{} // the searches that may run at once (searchSlots)
 	cfg      config
 	tmpl     *template.Template
@@ -38,15 +40,8 @@ type server struct {
 
 func (s *server) routes() http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
-		if err := s.st.db.PingContext(r.Context()); err != nil {
-			log.Printf("healthz: %v", err)
-			http.Error(w, "db", http.StatusServiceUnavailable)
-			return
-		}
-		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		fmt.Fprintln(w, "ok")
-	})
+	s.probes.Register(mux)                       // /livez and /readyz
+	mux.Handle("GET /healthz", s.probes.Ready()) // docker's healthcheck and Uptime Kuma, which must notice the database
 	mux.HandleFunc("GET /robots.txt", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		fmt.Fprint(w, "User-agent: *\nDisallow: /drafts\nDisallow: /login\nDisallow: /api/\n")
