@@ -212,3 +212,25 @@ func TestEnvRefusesFormerSettings(t *testing.T) {
 		t.Error("token_env naming a setting read it from the environment")
 	}
 }
+
+// TestEnvProvidersFileMissing: a providers_file that can't be read is the reason given, not
+// the variables it would have named.
+func TestEnvProvidersFileMissing(t *testing.T) {
+	f := fileSettings{"UPDATES_AUTH_CONFIG": filepath.Join(t.TempDir(), "gone.yaml")}
+	err := checkEnv(f, func(n string) (string, bool) { return "client-id-value", n == "UPDATES_CLIENT_ID" })
+	if err == nil || !strings.Contains(err.Error(), "sign_in.providers_file: cannot read") || strings.Contains(err.Error(), "client-id-value") {
+		t.Fatalf("missing providers file: %v", err)
+	}
+}
+
+// TestCommandsRefuseFormerSettings: the one-off commands check the environment too.
+func TestCommandsRefuseFormerSettings(t *testing.T) {
+	t.Setenv("UPDATES_CONFIG", "")
+	t.Setenv("UPDATES_DATA_DIR", t.TempDir())
+	t.Setenv("UPDATES_ROLES", "Owner=admin")
+	var out strings.Builder
+	err := runCommand([]string{"token", "list"}, &out)
+	if err == nil || !strings.Contains(err.Error(), "UPDATES_ROLES -> sign_in.roles") || strings.Contains(err.Error(), "Owner=admin") {
+		t.Fatalf("token list with UPDATES_ROLES set: %v", err)
+	}
+}

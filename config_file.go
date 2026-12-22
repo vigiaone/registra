@@ -191,6 +191,13 @@ func (f fileSettings) envNames() map[string]bool {
 // file is the only place for it. The message names each variable and where it goes now, never
 // a value. An empty variable counts as unset; one a *_env key names is not a setting.
 func checkEnv(f fileSettings, lookup func(string) (string, bool)) error {
+	// the providers file names variables the list below would otherwise refuse: if it can't be
+	// read, say that first (key and path only)
+	if path := f["UPDATES_AUTH_CONFIG"]; path != "" {
+		if _, err := auth.ReadConfigFile(path); err != nil {
+			return fmt.Errorf("sign_in.providers_file: cannot read %s (remove the key to sign in with sign_in.instance, client_id and roles)", path)
+		}
+	}
 	named := f.envNames()
 	var found []string
 	set := func(name string) bool {

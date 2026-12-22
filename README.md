@@ -230,7 +230,8 @@ the start, naming the variable and the key that replaces it.
 
 goweb's other sign-in variables (`UPDATES_AUTH`, `UPDATES_SESSION_TTL`, `UPDATES_GLOBAL_ADMINS`,
 `UPDATES_OIDC_*`, `UPDATES_USERS_FILE`, `UPDATES_TOTP_LEVEL`) are refused too: say those things
-in the providers file.
+in the providers file (`auth.session_ttl`, `auth.global_admins`, a provider per entry). A single
+OIDC provider that came from the variables keeps its sessions and token owners as `id: oidc`.
 
 ### Other ways to run
 

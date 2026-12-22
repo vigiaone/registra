@@ -27,8 +27,7 @@ rarely. Its screen is for publishing drafts and finding past versions.
   logged with the reason, and the last good one stays.
 - `GET /api/v1/config` is public, like the site: the settings in force and the file's state,
   never why a file was refused.
-- Without `UPDATES_CONFIG` the app runs on the variables as before. (Superseded by 0010: since
-  0.12.0 settings come only from the file, and a setting variable refuses the start.)
+- Without `UPDATES_CONFIG` the app runs on the variables as before.
 
 ## Consequences
 

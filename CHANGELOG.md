@@ -35,8 +35,11 @@ published as `registry.gutocarvalho.net/images/updates:<version>-<build>`.
    refusal lists exactly what to move.
 2. Remove those variables from the environment. Keep `UPDATES_CLIENT_ID` only if your providers
    file names it in `client_id_env`; otherwise move it to `sign_in.client_id`.
-3. Restart. `GET /api/v1/config` shows the keys the file sets.
-4. A file with the new keys is refused by 0.11.x (unknown key), so write it together with the
+3. Signed in with `UPDATES_AUTH=oidc` (one OIDC provider from variables)? Write a providers
+   file with that provider as `id: oidc` (the id the variables gave it, so sessions and token
+   owners keep their keys) and name it in `sign_in.providers_file`.
+4. Restart. `GET /api/v1/config` shows the keys the file sets.
+5. A file with the new keys is refused by 0.11.x (unknown key), so write it together with the
    new image, not before.
 
 ## 0.11.3 — 2026-12-21

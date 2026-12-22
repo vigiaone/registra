@@ -72,10 +72,10 @@ func valid() Round {
 }
 
 // Everything that goes into a post on the official account is checked.
-// houseDomains are bolha's (its UPDATES_LINK_DOMAINS), for the tests that refuse a foreign host.
+// houseDomains are bolha's (its link_domains), for the tests that refuse a foreign host.
 var houseDomains = []string{"bolha.us", "bolha.io", "bolha.in", "bolha.review", "gutocarvalho.net", "gcn.sh", "jornalismo.social"}
 
-// withLinkDomains sets UPDATES_LINK_DOMAINS for one test.
+// withLinkDomains sets link_domains for one test.
 func withLinkDomains(t *testing.T, d []string) {
 	t.Helper()
 	old := linkDomains
