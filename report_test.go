@@ -300,3 +300,22 @@ func TestBuildsWithoutReport(t *testing.T) {
 	run(nil, goBin, "build", "-overlay", ov, "-o", bin, ".")
 	run(env, bin, args...) // the environment only for the app: the go commands keep theirs
 }
+
+// TestReportIdentity: what the central platform knows registra by does not follow the env
+// prefix's rename (TestProductionIdentity has the rest): the component, the variable the token
+// is in, and the queue's tables and migration.
+func TestReportIdentity(t *testing.T) {
+	f, _, rep := reportingFixture(t)
+	if rep.Component != "registra" || report.TokenEnvPrefix != "VIGIA_CENTRAL_" {
+		t.Fatalf("component %q, token prefix %q", rep.Component, report.TokenEnvPrefix)
+	}
+	if report.PostgresMigrations[0].Name != "goweb-report-1" {
+		t.Fatalf("report migration %q", report.PostgresMigrations[0].Name)
+	}
+	for _, table := range []string{"report_queue", "report_dropped"} {
+		var n int
+		if err := f.s.st.db.QueryRowContext(context.Background(), "SELECT COUNT(*) FROM "+table).Scan(&n); err != nil {
+			t.Errorf("table %s: %v", table, err)
+		}
+	}
+}

@@ -75,6 +75,11 @@ var (
 	commands = map[string]func(cfg config, args []string, out io.Writer) error{}
 )
 
+// envPrefix starts every variable registra reads (decision 0011 renames it). It names
+// variables only: the identities production depends on (cookies, token prefix, files,
+// database) never follow it (TestProductionIdentity).
+const envPrefix = "UPDATES_"
+
 func env(key, fallback string) string {
 	if v := os.Getenv(key); v != "" {
 		return v
@@ -161,7 +166,7 @@ func loadConfigFrom(get func(string) string, withAuth bool) (config, error) {
 		return c, fmt.Errorf("UPDATES_TRUSTED_PROXIES: %w", err)
 	}
 	if withAuth {
-		if c.auth, err = auth.FromEnv("UPDATES", get, c.dataDir); err != nil {
+		if c.auth, err = auth.FromEnv(strings.TrimSuffix(envPrefix, "_"), get, c.dataDir); err != nil {
 			return c, err
 		}
 		if err := noLocalAccounts(c.auth); err != nil {
