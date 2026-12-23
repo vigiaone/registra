@@ -165,11 +165,8 @@ func (s *server) apiPutDraft(w http.ResponseWriter, r *http.Request) {
 		api.Fail(w, http.StatusNotFound, api.Problem{Error: "not_found", Message: "no such draft"})
 		return
 	}
-	r, unlock, ok := s.apiLock(w, r)
-	if !ok {
-		return
-	}
-	defer unlock()
+	// the token's own round and the whole body first: the lock is never held for someone else's
+	// round, nor while a slow client sends
 	cur, by, ok := s.ownRound(w, r)
 	if !ok {
 		return
@@ -180,6 +177,18 @@ func (s *server) apiPutDraft(w http.ResponseWriter, r *http.Request) {
 	}
 	in, ok := s.readDraft(w, r, cur.ID)
 	if !ok {
+		return
+	}
+	r, unlock, ok := s.apiLock(w, r)
+	if !ok {
+		return
+	}
+	defer unlock()
+	if cur, _, ok = s.ownRound(w, r); !ok { // again: it may have changed while waiting
+		return
+	}
+	if cur.Status != statusDraft {
+		notDraft(w, cur.Status)
 		return
 	}
 	switch err := s.st.update(r.Context(), cur.ID, in); {
@@ -209,13 +218,20 @@ func (s *server) apiDeleteDraft(w http.ResponseWriter, r *http.Request) {
 		api.Fail(w, http.StatusNotFound, api.Problem{Error: "not_found", Message: "no such draft"})
 		return
 	}
+	cur, by, ok := s.ownRound(w, r)
+	if !ok {
+		return
+	}
+	if cur.Status != statusDraft {
+		notDraft(w, cur.Status)
+		return
+	}
 	r, unlock, ok := s.apiLock(w, r)
 	if !ok {
 		return
 	}
 	defer unlock()
-	cur, by, ok := s.ownRound(w, r)
-	if !ok {
+	if cur, _, ok = s.ownRound(w, r); !ok { // again: it may have changed while waiting
 		return
 	}
 	if cur.Status != statusDraft {

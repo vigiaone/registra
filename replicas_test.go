@@ -163,3 +163,20 @@ func TestRoundBusy(t *testing.T) {
 		t.Fatalf("free again: %d, %d posts", w.Code, f.masto.postCount())
 	}
 }
+
+// TestForeignTokenNeverLocks: a token's request for a round that isn't its own answers 404 at
+// once, even with the round busy: it never waits for the lock nor takes it.
+func TestForeignTokenNeverLocks(t *testing.T) {
+	f := newFixture(t, true)
+	d := f.draft(today[0]) // created by "test", not by a token
+	st := &lease.Store{DB: f.s.st.db.DB}
+	if ok, err := st.Take(context.Background(), "round:"+d.ID, "someone", time.Minute); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	h := map[string]string{"Authorization": "Bearer " + f.token(), "Content-Type": "application/json"}
+	for _, method := range []string{"PUT", "DELETE"} {
+		if w := f.do(method, "/api/v1/drafts/"+d.ID, strings.NewReader("{}"), h); w.Code != 404 {
+			t.Errorf("%s someone else's round: %d, want 404", method, w.Code)
+		}
+	}
+}
