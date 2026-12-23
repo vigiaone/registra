@@ -1,6 +1,6 @@
 # 0002. Rounds in one SQLite file, drafts never public
 
-- Status: Accepted (storage amended by 0006)
+- Status: Accepted (one replica: superseded by 0012) (storage amended by 0006)
 - Date: 2026-11-22
 
 ## Context

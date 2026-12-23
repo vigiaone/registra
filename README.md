@@ -220,6 +220,7 @@ keeps its name.
 | `REGISTRA_LISTEN` | `:8080` | address to listen on; the healthcheck follows it |
 | `REGISTRA_DATA_DIR` | `data` (`/data` in the image) | the draft tokens, the sessions ended by sign-out, and the SQLite file when `REGISTRA_DB` is not set |
 | `REGISTRA_DB` | `<REGISTRA_DATA_DIR>/updates.db` | the database: a `postgres://` DSN (set by the compose file) or a SQLite file |
+| `REGISTRA_AUTH_DB` | | the draft tokens and the sessions ended by sign-out in a database instead of `REGISTRA_DATA_DIR`, for [several replicas](#several-replicas) |
 | `REGISTRA_SECRET` | | signs the sign-in cookies, 32+ characters |
 | `REGISTRA_CLIENT_SECRET` | | the sign-in app's secret (its id is `sign_in.client_id`) |
 | `REGISTRA_MASTODON_TOKEN` | | the posting account's token; empty = posting off |
@@ -252,7 +253,27 @@ OIDC provider that came from the variables keeps its sessions and token owners a
 **Kubernetes.** Run the image (`registry.gutocarvalho.net/images/registra`) as a Deployment with
 a volume at `/data`, `registra.yaml` in a ConfigMap mounted as a directory (`REGISTRA_CONFIG`), the
 secrets in a Secret given through `envFrom`, `REGISTRA_DB` pointing at a
-PostgreSQL database the app's role owns, and your ingress terminating TLS.
+PostgreSQL database the app's role owns, and your ingress terminating TLS. With
+[`REGISTRA_AUTH_DB`](#several-replicas) it needs no volume.
+
+#### Several replicas
+
+registra can run more than once when `REGISTRA_DB` is PostgreSQL and nothing it needs is in its
+folder. Give the sign-in data a role and a schema of its own and set `REGISTRA_AUTH_DB`:
+
+```sql
+CREATE ROLE registra_auth LOGIN PASSWORD '...';
+GRANT CONNECT ON DATABASE registra TO registra_auth;
+\c registra
+CREATE SCHEMA auth AUTHORIZATION registra_auth;
+ALTER ROLE registra_auth SET search_path = auth;
+```
+
+`REGISTRA_AUTH_DB=postgres://registra_auth:...@postgres:5432/registra?sslmode=disable`. Start one
+first, with `REGISTRA_DATA_DIR` still mounted and the old one stopped: it takes in the tokens and
+ended sessions it finds there, and from then on uses only the database. The files stay as they
+were: going back to them brings back a token revoked since. A round is changed by one request at a
+time, whichever replica it reaches; one replica at a time sends to the central platform.
 
 **From source.** `go build -o registra .`, then run `./registra` with `REGISTRA_CONFIG` naming a
 `registra.yaml` and the secrets of `panel.env.example` set. Without `REGISTRA_DB` it keeps everything in a SQLite file in

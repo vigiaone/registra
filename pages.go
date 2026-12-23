@@ -2,17 +2,18 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"log"
 	"net/http"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 	"unicode/utf8"
 
 	"gitlab.gutocarvalho.net/open/base/goweb/auth"
+	"gitlab.gutocarvalho.net/open/base/goweb/lease"
 )
 
 const perPage = 15
@@ -366,7 +367,11 @@ func (s *server) handleCreateDraft(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) handleSaveDraft(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxForm)
-	defer s.lockRound(r.PathValue("id"))()
+	r, unlock, ok := s.lockDraft(w, r)
+	if !ok {
+		return
+	}
+	defer unlock()
 	cur, ok := s.loadDraft(w, r)
 	if !ok {
 		return
@@ -401,7 +406,11 @@ func (s *server) handlePublish(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
 	// One publish, save or discard at a time per round: two clicks (or two editors) never
 	// post twice, and no save lands between the check and the publication.
-	defer s.lockRound(r.PathValue("id"))()
+	r, unlock, ok := s.lockDraft(w, r)
+	if !ok {
+		return
+	}
+	defer unlock()
 	rd, ok := s.loadDraft(w, r)
 	if !ok {
 		return
@@ -511,7 +520,11 @@ func (s *server) handlePublish(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) handleDiscard(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
-	defer s.lockRound(r.PathValue("id"))()
+	r, unlock, ok := s.lockDraft(w, r)
+	if !ok {
+		return
+	}
+	defer unlock()
 	rd, ok := s.loadDraft(w, r)
 	if !ok {
 		return
@@ -540,7 +553,11 @@ const (
 // account and is left alone; the page says so.
 func (s *server) handleRetract(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
-	defer s.lockRound(r.PathValue("id"))()
+	r, unlock, ok := s.lockDraft(w, r)
+	if !ok {
+		return
+	}
+	defer unlock()
 	rd, ok := s.loadDraft(w, r)
 	if !ok {
 		return
@@ -589,34 +606,64 @@ func (s *server) handleRetract(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// roundLock is one round's lock and how many hold or wait for it.
-type roundLock struct {
-	mu   sync.Mutex
-	refs int
+// One change to a round at a time, whichever replica it reaches (decision 0012): a lease in the
+// database, given back when the request ends.
+const (
+	roundLease = 90 * time.Second // longer than a request can hold it: roundWork, then 20 s for Mastodon
+	roundWork  = 45 * time.Second // the request's own database work
+	roundWait  = 5 * time.Second  // how long the next one waits before "busy"
+)
+
+var errBusy = errors.New("another change to this round is running")
+
+// lockRound takes the round {id} for this request, waiting a little when someone has it
+// (errBusy after that). The request it returns ends well before the lease does, so a slow one
+// never works on a round another has taken. An id no round can have needs no lock.
+func (s *server) lockRound(r *http.Request) (*http.Request, func(), error) {
+	id := r.PathValue("id")
+	if !reRoundID.MatchString(id) {
+		return r, func() {}, nil
+	}
+	name, holder := "round:"+id, rand.Text()
+	st := &lease.Store{DB: s.st.db.DB}
+	for limit := time.Now().Add(roundWait); ; {
+		ctx, cancel := context.WithTimeout(r.Context(), roundWork)
+		ok, err := st.Take(ctx, name, holder, roundLease)
+		if ok && err == nil {
+			return r.WithContext(ctx), func() {
+				cancel()
+				c, done := context.WithTimeout(context.WithoutCancel(r.Context()), 5*time.Second)
+				defer done()
+				if err := st.Release(c, name, holder); err != nil {
+					log.Printf("round %s: lock not released, it ends by itself: %v", id, err)
+				}
+			}, nil
+		}
+		cancel()
+		if err != nil {
+			return r, nil, err
+		}
+		if time.Now().After(limit) {
+			return r, nil, errBusy
+		}
+		select {
+		case <-r.Context().Done():
+			return r, nil, r.Context().Err()
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
 }
 
-// lockRound serializes the changes to one round inside this process (the app runs as one
-// replica, decision 0002). It returns the unlock, which forgets the lock once nobody holds or
-// waits for it: the map holds only the rounds being changed right now, whatever ids are asked.
-func (s *server) lockRound(id string) func() {
-	s.locksMu.Lock()
-	if s.roundLocks == nil {
-		s.roundLocks = map[string]*roundLock{}
-	}
-	l := s.roundLocks[id]
-	if l == nil {
-		l = &roundLock{}
-		s.roundLocks[id] = l
-	}
-	l.refs++
-	s.locksMu.Unlock()
-	l.mu.Lock()
-	return func() {
-		l.mu.Unlock()
-		s.locksMu.Lock()
-		if l.refs--; l.refs == 0 {
-			delete(s.roundLocks, id)
+// lockDraft is lockRound for the pages: on failure it has answered.
+func (s *server) lockDraft(w http.ResponseWriter, r *http.Request) (*http.Request, func(), bool) {
+	lr, unlock, err := s.lockRound(r)
+	switch {
+	case errors.Is(err, errBusy):
+		if rd, ok := s.loadDraft(w, r); ok {
+			s.draftPage(w, r, http.StatusConflict, draftData{Round: rd, Message: "busy"})
 		}
-		s.locksMu.Unlock()
+	case err != nil:
+		s.fail(w, r, err)
 	}
+	return lr, unlock, err == nil
 }

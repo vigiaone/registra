@@ -165,7 +165,11 @@ func (s *server) apiPutDraft(w http.ResponseWriter, r *http.Request) {
 		api.Fail(w, http.StatusNotFound, api.Problem{Error: "not_found", Message: "no such draft"})
 		return
 	}
-	defer s.lockRound(r.PathValue("id"))() // never between a person's publish check and the post
+	r, unlock, ok := s.apiLock(w, r)
+	if !ok {
+		return
+	}
+	defer unlock()
 	cur, by, ok := s.ownRound(w, r)
 	if !ok {
 		return
@@ -205,7 +209,11 @@ func (s *server) apiDeleteDraft(w http.ResponseWriter, r *http.Request) {
 		api.Fail(w, http.StatusNotFound, api.Problem{Error: "not_found", Message: "no such draft"})
 		return
 	}
-	defer s.lockRound(r.PathValue("id"))()
+	r, unlock, ok := s.apiLock(w, r)
+	if !ok {
+		return
+	}
+	defer unlock()
 	cur, by, ok := s.ownRound(w, r)
 	if !ok {
 		return
@@ -223,4 +231,17 @@ func (s *server) apiDeleteDraft(w http.ResponseWriter, r *http.Request) {
 		log.Printf("draft %s discarded by %s", cur.ID, by)
 		w.WriteHeader(http.StatusNoContent)
 	}
+}
+
+// apiLock is lockRound for the API: on failure it has answered. No change lands between a
+// person's publish check and the post.
+func (s *server) apiLock(w http.ResponseWriter, r *http.Request) (*http.Request, func(), bool) {
+	lr, unlock, err := s.lockRound(r)
+	switch {
+	case errors.Is(err, errBusy):
+		api.Fail(w, http.StatusConflict, api.Problem{Error: "busy", Message: "another change to this round is running; try again"})
+	case err != nil:
+		s.apiFail(w, "draft", err)
+	}
+	return lr, unlock, err == nil
 }

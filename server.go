@@ -10,7 +10,6 @@ import (
 	"log/slog"
 	"net/http"
 	"runtime/debug"
-	"sync"
 	"sync/atomic"
 	"time"
 
@@ -33,9 +32,7 @@ type server struct {
 	file *configFile                  // registra.yaml, when REGISTRA_CONFIG is set
 	live atomic.Pointer[postSettings] // what registra.yaml may change while running
 
-	locksMu    sync.Mutex            // guards roundLocks
-	roundLocks map[string]*roundLock // round id → its lock while someone holds or waits for it (lockRound)
-	draftMu    sync.Mutex            // the API's count-then-create of drafts
+	close func() // closes the sign-in database, if there is one (signInDB)
 }
 
 func (s *server) routes() http.Handler {

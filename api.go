@@ -252,20 +252,16 @@ func (s *server) handleAPIDraft(w http.ResponseWriter, r *http.Request) {
 	}
 	rd.Status, rd.CreatedAt, rd.CreatedBy = statusDraft, s.now(), "token:"+tok.Name
 	// A leaked token can fill the drafts list, never more: past the cap, discard some first.
-	// Count and create under one lock, so requests in flight cannot pass the cap together.
-	s.draftMu.Lock()
-	defer s.draftMu.Unlock()
-	if n, err := s.st.openDrafts(r.Context(), rd.CreatedBy); err != nil {
-		s.apiFail(w, "draft", err)
-		return
-	} else if n >= maxOpenDrafts {
+	// The store counts and creates in one transaction, so requests in flight cannot pass the cap.
+	err := s.st.createCapped(r.Context(), &rd, maxOpenDrafts)
+	if errors.Is(err, errTooManyDrafts) {
 		api.Fail(w, http.StatusTooManyRequests, struct {
 			api.Problem
 			Max int `json:"max"`
 		}{api.Problem{Error: "too_many_drafts", Message: "discard some drafts first"}, maxOpenDrafts})
 		return
 	}
-	if err := s.st.create(r.Context(), &rd); err != nil {
+	if err != nil {
 		if errors.Is(err, errTooManyRounds) {
 			api.Error(w, http.StatusTooManyRequests, "too_many_rounds", "the day's round ids are used up; try tomorrow")
 			return

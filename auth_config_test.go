@@ -199,7 +199,7 @@ func TestEnvRefusesFormerSettings(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	fine := map[string]string{"REGISTRA_LISTEN": ":8080", "REGISTRA_DATA_DIR": "/data", "REGISTRA_DB": "x", "REGISTRA_CONFIG": "/c",
+	fine := map[string]string{"REGISTRA_LISTEN": ":8080", "REGISTRA_DATA_DIR": "/data", "REGISTRA_DB": "x", "REGISTRA_AUTH_DB": "x", "REGISTRA_CONFIG": "/c",
 		"REGISTRA_SECRET": value, "REGISTRA_CLIENT_SECRET": value, "REGISTRA_MASTODON_TOKEN": value, "REGISTRA_AUTH_KEY": value,
 		"REGISTRA_LANG": "  ", "MY_TOKEN": value}
 	f := fileSettings{"REGISTRA_VIGIA_CENTRAL_TOKEN_ENV": "MY_TOKEN"}

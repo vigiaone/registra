@@ -11,6 +11,7 @@ import (
 
 	"gitlab.gutocarvalho.net/open/base/goweb/confkit"
 	"gitlab.gutocarvalho.net/open/base/goweb/dbkit"
+	"gitlab.gutocarvalho.net/open/base/goweb/lease"
 	"gitlab.gutocarvalho.net/open/base/goweb/pgkit"
 	"gitlab.gutocarvalho.net/open/base/goweb/sqlitekit"
 )
@@ -175,14 +176,15 @@ func openStore(target string) (*store, error) {
 	if isDSN(target) {
 		// confkit's table (the last good registra.yaml, 0.7) comes after registra-1: migrations only append
 		// the optional parts' (report's queue, 0.8) after them, for the same reason
-		migrations := append(append(slices.Clone(pgSchema), confkit.PostgresMigrations...), optionalPG...)
+		// goweb's leases (1.3) last, again the same reason
+		migrations := slices.Concat(pgSchema, confkit.PostgresMigrations, optionalPG, lease.PostgresMigrations)
 		db, err := pgkit.Open(target, pgkit.Options{}, migrations...)
 		if err != nil {
 			return nil, err
 		}
 		return &store{db: rdb{db}, pg: true}, nil
 	}
-	db, err := sqlitekit.Open(target, false, append(append(slices.Clone(schema), confkit.Schema), optionalSQLite...)...)
+	db, err := sqlitekit.Open(target, false, slices.Concat(schema, []string{confkit.Schema, lease.Schema}, optionalSQLite)...)
 	if err != nil {
 		return nil, err
 	}
@@ -234,7 +236,13 @@ func fromUnix(n int64) time.Time {
 }
 
 // create stores a new round and gives it the next id of its day.
-func (s *store) create(ctx context.Context, r *Round) error {
+func (s *store) create(ctx context.Context, r *Round) error { return s.createCapped(ctx, r, 0) }
+
+var errTooManyDrafts = errors.New("too many drafts waiting")
+
+// createCapped is create, refused (errTooManyDrafts) when the author already has limit rounds
+// waiting (draft or publishing); 0 is no limit.
+func (s *store) createCapped(ctx context.Context, r *Round, limit int) error {
 	tx, err := s.db.BeginTx(ctx)
 	if err != nil {
 		return err
@@ -248,6 +256,14 @@ func (s *store) create(ctx context.Context, r *Round) error {
 	}
 	day := r.CreatedAt.In(saoPaulo).Format("2006-01-02")
 	var n int
+	if limit > 0 {
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM rounds WHERE created_by = ? AND status IN ('draft','publishing')`, r.CreatedBy).Scan(&n); err != nil {
+			return err
+		}
+		if n >= limit {
+			return errTooManyDrafts
+		}
+	}
 	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM rounds WHERE id LIKE ?`, day+"-%").Scan(&n); err != nil {
 		return err
 	}
@@ -710,13 +726,6 @@ func (s *store) setSecurity(ctx context.Context, id, app string, on bool) (int64
 		}
 	}
 	return n, s.commit(tx)
-}
-
-// openDrafts counts the rounds by one author still waiting (draft or publishing).
-func (s *store) openDrafts(ctx context.Context, by string) (int, error) {
-	var n int
-	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM rounds WHERE created_by = ? AND status IN ('draft','publishing')`, by).Scan(&n)
-	return n, err
 }
 
 // maxRoundsPerDay caps the ids of one day (discarded drafts count): the id keeps its shape.

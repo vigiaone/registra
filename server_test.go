@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"sync"
@@ -149,18 +150,36 @@ type fixture struct {
 	h      http.Handler
 	masto  *fakeMastodon
 	tokens *auth.Tokens
+	db     string // the database, for replica
 }
 
-func newFixture(t *testing.T, posting bool) *fixture {
+func newFixture(t *testing.T, posting bool) *fixture { return newFixtureWith(t, posting, "") }
+
+// replica is a second server on the same databases, with its own connections and no folder.
+func (f *fixture) replica() *fixture {
+	f.t.Helper()
+	st, err := openStore(f.db)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	f.t.Cleanup(func() { st.Close() })
+	cfg := f.s.cfg
+	cfg.dataDir = filepath.Join(f.t.TempDir(), "none")
+	cfg.auth.SessionsFile = ""
+	return startFixture(f.t, cfg, st, f.masto, f.db)
+}
+
+func newFixtureWith(t *testing.T, posting bool, authDB string) *fixture {
 	t.Helper()
 	fm := newFakeMastodon(t)
 	dir := t.TempDir()
-	st, err := openStore(testDB(t, dir))
+	db := testDB(t, dir)
+	st, err := openStore(db)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
-	cfg := config{listen: ":0", lang: "pt", family: "bolha", dataDir: dir, baseURL: "https://updates.test",
+	cfg := config{authDB: authDB, listen: ":0", lang: "pt", family: "bolha", dataDir: dir, baseURL: "https://updates.test",
 		maxChars: 2400, instance: fm.srv.URL, visibility: "public", tags: "#bolhaverso",
 		auth: auth.Config{App: "updates", Secret: []byte(strings.Repeat("k", 32)), Providers: []auth.Provider{
 			&auth.Mastodon{ProviderInfo: auth.ProviderInfo{ID: "bolha", Label: "bolha.us",
@@ -170,6 +189,11 @@ func newFixture(t *testing.T, posting bool) *fixture {
 	if posting {
 		cfg.token = "official-token"
 	}
+	return startFixture(t, cfg, st, fm, db)
+}
+
+func startFixture(t *testing.T, cfg config, st *store, fm *fakeMastodon, db string) *fixture {
+	t.Helper()
 	tmpl, err := parseTemplates()
 	if err != nil {
 		t.Fatal(err)
@@ -181,8 +205,9 @@ func newFixture(t *testing.T, posting bool) *fixture {
 	s.now = func() time.Time { return time.Date(2026, 11, 22, 15, 0, 0, 0, time.UTC) }
 	// a request with a token records its last use in the background: wait for that write
 	// before TempDir removes the directory (registered after TempDir, so it runs first)
+	t.Cleanup(s.close)
 	t.Cleanup(s.tokens.Wait)
-	return &fixture{t: t, s: s, h: s.routes(), masto: fm, tokens: s.tokens}
+	return &fixture{t: t, s: s, h: s.routes(), masto: fm, tokens: s.tokens, db: db}
 }
 
 func (f *fixture) do(method, path string, body io.Reader, header map[string]string, cookies ...*http.Cookie) *httptest.ResponseRecorder {

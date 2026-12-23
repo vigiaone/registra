@@ -29,6 +29,7 @@ import (
 	_ "time/tzdata" // the rounds are dated in America/Sao_Paulo; distroless has no zoneinfo
 
 	"gitlab.gutocarvalho.net/open/base/goweb/auth"
+	"gitlab.gutocarvalho.net/open/base/goweb/auth/authdb"
 	"gitlab.gutocarvalho.net/open/base/goweb/confkit"
 	"gitlab.gutocarvalho.net/open/base/goweb/probe"
 )
@@ -46,6 +47,7 @@ type config struct {
 	lang       string         // language when the browser asks for neither pt nor en; also the feeds'
 	family     string         // bolha (yellow) or gcn (red): the look, see VISUAL.md
 	dataDir    string         // the draft tokens (and the SQLite file when db is not set)
+	authDB     string         // REGISTRA_AUTH_DB: the draft tokens and ended sessions in a database (several replicas)
 	db         string         // a postgres:// DSN, or a SQLite file path (default <dataDir>/updates.db)
 	proxies    []netip.Prefix // whose X-Forwarded-For the draft API's failure limit believes
 	baseURL    string         // public URL, no trailing slash (links in posts and feeds)
@@ -133,6 +135,7 @@ func loadConfigFrom(get func(string) string, withAuth bool) (config, error) {
 		metrics:    metrics.Config{Listen: get("REGISTRA_METRICS_LISTEN")},
 	}
 	c.db = dbTarget(get)
+	c.authDB = strings.TrimSpace(get(authDBEnv))
 	c.feedIDBase = strings.TrimRight(get("REGISTRA_FEED_ID_BASE"), "/")
 	c.roles, c.signIn = get("REGISTRA_ROLES"), strings.TrimRight(get("REGISTRA_INSTANCE"), "/")
 	tags, err := parseTags(get("REGISTRA_POST_TAGS"))
@@ -257,6 +260,24 @@ func parseTemplates() (*template.Template, error) {
 	return t.Parse(apidocs.Template) // the API page (goweb apidocs)
 }
 
+// authDBEnv names the sign-in database; it holds a password, so a variable.
+const authDBEnv = "REGISTRA_AUTH_DB"
+
+// signInDB puts the draft tokens, ended sessions and failed sign-ins in target
+// (REGISTRA_AUTH_DB) when it is set, so several replicas answer as one (decision 0012); without
+// it they stay in the data directory. What the files hold comes in the first time. The server
+// and the token command both go through here. Call close when done.
+func signInDB(target string, ac *auth.Config, t *auth.Tokens) (close func(), err error) {
+	if target == "" {
+		return func() {}, nil
+	}
+	d, err := authdb.Setup(target, ac, t)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", authDBEnv, err)
+	}
+	return func() { d.SQL.Close() }, nil
+}
+
 func draftTokens(dataDir string) *auth.Tokens {
 	// A file of single-purpose tokens: the ones made before 0.4.0 have no scopes and take
 	// drafts:write; new ones store it (goweb 0.9.0).
@@ -275,6 +296,13 @@ func newServer(cfg config, st *store, tmpl *template.Template) (*server, error) 
 	s.setPosting(cfg)
 	s.searches = make(chan struct{}, searchSlots)
 	ac := cfg.auth
+	var err error
+	if s.close, err = signInDB(cfg.authDB, &ac, tk); err != nil {
+		return nil, err
+	}
+	if ac.DB != nil { // without it nobody is signed in
+		s.probes.Check("sign-in database", ac.DB.SQL.PingContext)
+	}
 	ac.Title, ac.Family, ac.Version = "registra", cfg.family, version
 	ac.Lang = s.language
 	ac.OnError = func(w http.ResponseWriter, r *http.Request, status int, key string) {
@@ -285,8 +313,8 @@ func newServer(cfg config, st *store, tmpl *template.Template) (*server, error) 
 	ac.OnEvent = func(_ *http.Request, e auth.Event) {
 		log.Printf("auth %s %s:%s level=%v %s", e.Kind, e.Source, e.Account, e.Level, e.Detail)
 	}
-	var err error
 	if s.auth, err = auth.New(ac); err != nil {
+		s.close()
 		return nil, err
 	}
 	return s, nil
@@ -356,6 +384,7 @@ func main() {
 	if err != nil {
 		logkit.Fatal(err)
 	}
+	defer s.close()
 	s.file = cf
 	if cf.rl != nil {
 		_, status := cf.rl.Current()
@@ -419,10 +448,18 @@ func runCommand(args []string, out io.Writer) error {
 	}
 	switch args[0] {
 	case "token":
-		if err := os.MkdirAll(cfg.dataDir, 0o700); err != nil {
+		if cfg.authDB == "" {
+			if err := os.MkdirAll(cfg.dataDir, 0o700); err != nil {
+				return err
+			}
+		}
+		tk := draftTokens(cfg.dataDir)
+		closeAuth, err := signInDB(cfg.authDB, &auth.Config{}, tk)
+		if err != nil {
 			return err
 		}
-		return auth.RunTokenCLI(draftTokens(cfg.dataDir), args[1:], out)
+		defer closeAuth()
+		return auth.RunTokenCLI(tk, args[1:], out)
 	case "import-mastodon":
 		fs := flag.NewFlagSet("import-mastodon", flag.ContinueOnError)
 		dry := fs.Bool("dry-run", false, "only report what would be imported")

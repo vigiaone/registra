@@ -22,6 +22,7 @@ import (
 	"strings"
 	"time"
 
+	"gitlab.gutocarvalho.net/open/base/goweb/lease"
 	"gitlab.gutocarvalho.net/open/base/goweb/report"
 )
 
@@ -121,7 +122,9 @@ func startReporting(ctx context.Context, cfg config, st *store) error {
 		return err
 	}
 	if rep != nil {
-		go rep.Run(ctx)
+		// one replica sends at a time (decision 0012); a change made at another goes out within
+		// the reporter's interval, 30 s
+		go (&lease.Store{DB: st.db.DB}).Run(ctx, "report", time.Minute, rep.Run)
 		log.Printf("report: sending the published rounds to %s", cfg.central.URL)
 	}
 	return nil

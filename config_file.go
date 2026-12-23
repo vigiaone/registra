@@ -26,7 +26,7 @@ import (
 // in the file: an unknown key, a secret included, is refused.
 //
 // Only in the environment: where the app listens (REGISTRA_LISTEN), its data (REGISTRA_DATA_DIR,
-// REGISTRA_DB, where the file's last good copy lives), REGISTRA_CONFIG, the secrets
+// REGISTRA_DB, where the file's last good copy lives, REGISTRA_AUTH_DB), REGISTRA_CONFIG, the secrets
 // (REGISTRA_SECRET, REGISTRA_CLIENT_SECRET, REGISTRA_MASTODON_TOKEN) and the variables a *_env key
 // names (vigia_central.token_env; client_id_env and client_secret_env in the providers file).
 //

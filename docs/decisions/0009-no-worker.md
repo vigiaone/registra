@@ -1,6 +1,6 @@
 # 0009. No worker: the server runs the little background work there is
 
-- Status: Accepted
+- Status: Accepted (one instance per database: superseded by 0012)
 - Date: 2026-12-21
 
 ## Context

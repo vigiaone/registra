@@ -83,7 +83,7 @@ the decision that says why. Rules 20–22 are registra's own.
    0010, `config_file.go`; the template's YAML first, goweb 0011). Each file key stands for one
    internal `REGISTRA_*` name and goes through the same checks in `loadConfigFrom`; `fileSettings.over`
    gives a setting only from the file (its default when left out), never from the env. The env
-   holds only `REGISTRA_LISTEN`, `REGISTRA_DATA_DIR`, `REGISTRA_DB`, `REGISTRA_CONFIG`, the secrets
+   holds only `REGISTRA_LISTEN`, `REGISTRA_DATA_DIR`, `REGISTRA_DB`, `REGISTRA_AUTH_DB`, `REGISTRA_CONFIG`, the secrets
    (`REGISTRA_SECRET`, `REGISTRA_CLIENT_SECRET`, `REGISTRA_MASTODON_TOKEN`) and the names a `*_env`
    key chooses; a former setting variable there refuses the start (`checkEnv`, server and
    commands), naming the variable and its key, never the value (`TestEnvRefusesFormerSettings`,
@@ -128,9 +128,9 @@ the decision that says why. Rules 20–22 are registra's own.
    only from `registra token add` (their own file, `draft-tokens.json`; decision 0003).
 8. **Background work — differs: no worker** (decision 0009; the template's is goweb 0006). The
    reporter (`rep.Run`) and the config reloader (`cf.rl.Run`) are goroutines of the server,
-   started in `main.go` and stopped with it; one instance per database. Posting to Mastodon
-   happens inside a person's request. A periodic job of its own, a second replica or a
-   report-only install brings the template's worker with goweb `jobs`, and the reporter moves
+   started in `main.go` and stopped with it. With several replicas the reporter runs in one of
+   them (goweb `lease`, decision 0012). Posting to Mastodon happens inside a person's request. A
+   periodic job of its own or a report-only install brings the template's worker with goweb `jobs`, and the reporter moves
    into it. Nothing in cron.
 9. **Notifications are not here.** Posting to @atualizacoes is the app's job (rules 20–22), not a
    notification. When registra needs notifications, use goweb's `notify` the way rastreia does.
@@ -187,6 +187,10 @@ the decision that says why. Rules 20–22 are registra's own.
     CSRF, with a reason; the post is deleted first and the round changes only on 200 or 404
     (`TestRetractDeletesPostAndHidesRound`, `TestRetractKeepsRoundWhenDeleteFails`). No token or
     API route can retract.
+    **Several replicas** (decision 0012): a change to a round starts with `lockDraft` or `apiLock`
+    and uses the request they return; never a mutex. Tokens and ended sessions go through
+    `signInDB`, in the server and in the `token` command (`TestReplicas`,
+    `TestReplicasPublishOnce`, `TestReplicasDraftCap`, `TestRoundBusy`).
 22. **The post's format is the house format** (`TestTootMatchesPublishedPosts`). Change it only
     with the people who publish, and update the golden files in the same commit.
 

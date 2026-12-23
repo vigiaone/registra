@@ -168,7 +168,7 @@ func TestDraftAPIFailuresCountPerClient(t *testing.T) {
 	}
 }
 
-// TestRoundLocksForgotten: made-up ids from a draft token never grow the lock map, and an id
+// TestRoundLocksForgotten: made-up ids from a draft token leave no lock behind, and an id
 // past the 999th of a day keeps working.
 func TestRoundLocksForgotten(t *testing.T) {
 	f := newFixture(t, true)
@@ -179,9 +179,10 @@ func TestRoundLocksForgotten(t *testing.T) {
 			t.Fatalf("DELETE a made-up id: %d", w.Code)
 		}
 	}
-	f.s.locksMu.Lock()
-	n := len(f.s.roundLocks)
-	f.s.locksMu.Unlock()
+	var n int
+	if err := f.s.st.db.DB.QueryRow(`SELECT COUNT(*) FROM leases`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
 	if n != 0 {
 		t.Errorf("%d locks left after the requests ended", n)
 	}

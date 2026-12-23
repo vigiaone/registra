@@ -441,7 +441,7 @@ components:
         application/json:
           schema: {$ref: "#/components/schemas/Problem"}
     NotADraft:
-      description: "The round is no longer a draft (`not_a_draft`, with its `status`)."
+      description: "The round is no longer a draft (`not_a_draft`, with its `status`), or another change to it is running (`busy`: try again)."
       content:
         application/json:
           schema: {$ref: "#/components/schemas/Problem"}

@@ -4,6 +4,17 @@ All notable changes to registra (called updates up to 0.4). Versions follow
 [SemVer](https://semver.org/); images are published as
 `registry.gutocarvalho.net/images/registra:<version>-<build>`.
 
+## 1.3.0 — 2026-12-23
+
+### Added
+- The app can run more than one replica: with `REGISTRA_AUTH_DB` the draft tokens, ended sessions
+  and failed sign-ins are in a database instead of files. What the files hold is taken in at the
+  first start. Without the variable nothing changes.
+
+### Changed
+- A round someone else is changing at that moment answers "try again" after 5 seconds (409 `busy`
+  in the API) instead of waiting for as long as it takes.
+
 ## 1.2.0 — 2026-12-22
 
 ### Added
