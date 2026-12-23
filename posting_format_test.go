@@ -1,7 +1,9 @@
 package main
 
 import (
+	"encoding/json"
 	"net/url"
+	"os/exec"
 	"strings"
 	"testing"
 )
@@ -34,6 +36,9 @@ func TestPublishPlainText(t *testing.T) {
 		hash, csrf, cc := f.draftForm(d.ID, c)
 		if strings.Contains(f.get("/drafts/"+d.ID, c).Body.String(), "## GCN Updates") == f.s.posting().plain {
 			t.Errorf("preview is not in the format in force (plain %v)", f.s.posting().plain)
+		}
+		if page := f.get("/drafts/"+d.ID, c).Body.String(); strings.Contains(page, " data-plain") != f.s.posting().plain || !strings.Contains(page, `data-tags="#bolhaverso"`) {
+			t.Error("the script is not told the format or the tags")
 		}
 		// an old page: its hash was made with Markdown
 		if f.s.posting().plain {
@@ -79,6 +84,41 @@ func TestPostMarkdownSetting(t *testing.T) {
 	}
 	if _, err := parseConfigFile([]byte("posting:\n  markdown: maybe")); err == nil {
 		t.Error("a word that is not true or false was accepted")
+	}
+}
+
+// The editor's script writes the preview again while the person types: it must be the server's
+// text, in both formats. It needs node, which the CI image does not have.
+func TestPreviewScriptMatchesServer(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("no node")
+	}
+	rounds := []Round{
+		{Items: []Item{{Name: "Memos", Family: "gcn", From: "1", To: "2", URL: "memos.gcn.sh"}, {Name: "Cofre", Component: "web UI", Family: "bolha", From: "4", To: "5"},
+			{Name: "Site", Family: "both", URL: "x.gcn.sh"}, {Name: "Nada", Family: "bolha"}, {Name: "Novo", Family: "gcn", To: "1"}}},
+		{Items: []Item{{Name: "Só um", Family: "both"}}},
+	}
+	secs := [][2]string{}
+	for _, s := range sections {
+		secs = append(secs, [2]string{s.family, s.title})
+	}
+	const js = `const d = require("./assets/draft.js"), [f, items, s, link, tags] = JSON.parse(process.argv[1]);
+process.stdout.write(d[f](items, s, link, tags))`
+	for _, r := range rounds {
+		items := []map[string]string{}
+		for _, it := range r.Items {
+			items = append(items, map[string]string{"name": it.Name, "component": it.Component, "family": it.Family, "from": it.From, "to": it.To, "url": it.URL})
+		}
+		for _, end := range [][2]string{{"", ""}, {"https://x.test/r/1", ""}, {"https://x.test/r/1", "#a #b"}, {"", "#a"}} {
+			for f, plain := range map[string]bool{"toot": false, "plainToot": true} {
+				in, _ := json.Marshal([]any{f, items, secs, end[0], end[1]})
+				got, err := exec.Command(node, "-e", js, string(in)).CombinedOutput()
+				if want := (postSettings{tags: end[1], plain: plain}).text(r, end[0]); err != nil || string(got) != want {
+					t.Errorf("%s: %v\nscript:\n%s\nserver:\n%s", f, err, got, want)
+				}
+			}
+		}
 	}
 }
 

@@ -1,6 +1,7 @@
 // The draft editor. The form works without this file; the script adds the live preview, the
 // unsaved-changes guard, adding items, undoing a removal and filling a new item from the
-// services already published. toot() and levelOf() mirror toot.go and model.go: the server
+// services already published. toot(), plainToot() and levelOf() mirror toot.go and model.go
+// (TestPreviewScriptMatchesServer): the server
 // still builds the post that goes out, this only shows it while the person types.
 (function () {
   "use strict";
@@ -28,7 +29,7 @@
     return same ? "" : "rebuild";
   }
   // sections: [[family, title]...] in the post's order.
-  function toot(items, sections, link) {
+  function toot(items, sections, link, tags) {
     var out = "";
     sections.forEach(function (s) {
       var list = items.filter(function (it) { return it.family === s[0]; });
@@ -41,10 +42,26 @@
         else out += "- " + label + "\n" + (ver ? "  - " + ver + "\n" : "");
       });
     });
-    out = out.replace(/\n+$/, "");
-    return out && link ? out + "\n\n" + link : out;
+    return ending(out.replace(/\n+$/, ""), link, tags);
   }
-  if (typeof module !== "undefined") { module.exports = { levelOf: levelOf, toot: toot }; return; }
+  // The same post without Markdown (posting.markdown: false).
+  function plainToot(items, sections, link, tags) {
+    var parts = [];
+    sections.forEach(function (s) {
+      var lines = items.filter(function (it) { return it.family === s[0]; }).map(function (it) {
+        return "• " + it.name + (it.component ? " (" + it.component + ")" : "") +
+          (it.from || it.to ? " " + it.from + "→" + it.to : "") + (it.url ? " · " + it.url : "");
+      });
+      if (lines.length) parts.push(s[1] + "\n\n" + lines.join("\n"));
+    });
+    return ending(parts.join("\n\n"), link, tags);
+  }
+  // Nothing typed yet has no ending: the page says so instead.
+  function ending(out, link, tags) {
+    if (!out) return out;
+    return out + (link ? "\n\n" + link : "") + (tags ? "\n\n" + tags : "");
+  }
+  if (typeof module !== "undefined") { module.exports = { levelOf: levelOf, toot: toot, plainToot: plainToot }; return; }
 
   // ------------------------------------------------------------------------- the page
 
@@ -110,9 +127,9 @@
   function live() { return boxes().filter(function (b) { return !removed(b) && !empty(b); }); }
 
   function refresh() {
-    var pv = $("preview"), post = toot(live().map(function (b) {
+    var pv = $("preview"), post = (pv.hasAttribute("data-plain") ? plainToot : toot)(live().map(function (b) {
       return { name: val(b, "name"), component: val(b, "component"), family: val(b, "family"), from: val(b, "from"), to: val(b, "to"), url: val(b, "url") };
-    }), sections, pv.dataset.link);
+    }), sections, pv.dataset.link, pv.dataset.tags);
     pv.textContent = post || pv.dataset.empty;
     var ch = $("chars"), n = Array.from(post).length;
     ch.textContent = n + " / " + ch.dataset.max;

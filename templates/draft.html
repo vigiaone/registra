@@ -23,7 +23,7 @@
   </article>
   <div class="preview-col">
     <div class="card">
-      <div class="round-h"><span>{{$.T.preview}}</span><span class="mono{{if .TooLong}} warn-text{{end}}">{{.Chars}} / {{.Max}}</span></div>
+      <div class="round-h"><span>{{if .Posting}}{{$.T.preview}}{{else}}{{$.T.preview_off}}{{end}}</span><span class="mono{{if .TooLong}} warn-text{{end}}">{{.Chars}} / {{.Max}}</span></div>
       <pre class="preview">{{.Preview}}</pre>
     </div>
     {{if and $.Editor (eq .Round.Status "publishing")}}
@@ -77,8 +77,8 @@
   </form>
   <aside class="ed-side">
     <div class="card">
-      <div class="round-h"><span>{{$.T.preview}}</span><span class="mono{{if .TooLong}} warn-text{{end}}" id="chars" data-max="{{.Max}}">{{.Chars}} / {{.Max}}</span></div>
-      <pre class="preview" id="preview" data-link="{{if not .New}}{{.Link}}{{end}}" data-empty="{{$.T.empty_preview}}">{{if .New}}{{$.T.empty_preview}}{{else}}{{.Preview}}{{end}}</pre>
+      <div class="round-h"><span>{{if .Posting}}{{$.T.preview}}{{else}}{{$.T.preview_off}}{{end}}</span><span class="mono{{if .TooLong}} warn-text{{end}}" id="chars" data-max="{{.Max}}">{{.Chars}} / {{.Max}}</span></div>
+      <pre class="preview" id="preview" data-link="{{if not .New}}{{.Link}}{{end}}" data-tags="{{.Tags}}"{{if .Plain}} data-plain{{end}} data-empty="{{$.T.empty_preview}}">{{if .New}}{{$.T.empty_preview}}{{else}}{{.Preview}}{{end}}</pre>
     </div>
     <p class="state" id="state" role="status" data-saved="{{if .New}}{{$.T.new_state}}{{else}}{{$.T.saved_state}}{{end}}"><i></i><span>{{if .New}}{{$.T.new_state}}{{else}}{{$.T.save_first}}{{end}}</span></p>
     <div class="acts">

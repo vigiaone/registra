@@ -184,7 +184,9 @@ type draftData struct {
 	Chars   int
 	Max     int
 	TooLong bool
-	Posting bool // a Mastodon token is configured
+	Posting bool   // a Mastodon token is configured
+	Tags    string // for the live preview, as Plain
+	Plain   bool
 }
 
 // formRow is one item of the edit form, as it was typed.
@@ -229,6 +231,7 @@ func (s *server) draftPage(w http.ResponseWriter, r *http.Request, status int, d
 		d.Chars = utf8.RuneCountInString(d.Preview)
 	}
 	d.Max = s.posting().maxChars
+	d.Tags, d.Plain = s.posting().tags, s.posting().plain
 	d.TooLong = d.Chars > d.Max
 	d.Posting = s.masto.enabled()
 	p := s.newPage(w, r)
