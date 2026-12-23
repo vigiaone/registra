@@ -88,7 +88,8 @@ func TestPostMarkdownSetting(t *testing.T) {
 }
 
 // The editor's script writes the preview again while the person types: it must be the server's
-// text, in both formats. It needs node, which the CI image does not have.
+// text, in both formats. It needs node (the CI's test job
+// installs it).
 func TestPreviewScriptMatchesServer(t *testing.T) {
 	node, err := exec.LookPath("node")
 	if err != nil {

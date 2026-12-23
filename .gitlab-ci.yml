@@ -28,6 +28,7 @@ test:
     POSTGRES_HOST_AUTH_METHOD: trust
     GOWEB_TEST_POSTGRES: "postgres://postgres@postgres:5432/postgres?sslmode=disable"
   script:
+    - apk add --no-cache nodejs >/dev/null   # TestPreviewScriptMatchesServer runs the editor's script
     - go vet ./...
     - test -z "$(gofmt -l .)"
     - go test -p 1 ./...
