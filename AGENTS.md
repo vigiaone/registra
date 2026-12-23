@@ -67,6 +67,7 @@ are only in `registra.yaml`; the environment holds where it runs and the secrets
 | `.gitlab-ci.yml` | shared security stage + tests on both databases + image build on `main` |
 | `Dockerfile`, `.dockerignore` | the image (distroless nonroot, static binary) |
 | `docker-compose.yml`, `.env.example`, `panel.env.example`, `config.example.yaml`, `auth.example.yaml`, `contrib/initdb/` | the install in the README, named as go-app-template's 0004 says: registra + PostgreSQL (database and role made on first boot); `.env` is compose's (passwords, image, port), `panel.env` the app's secrets, `config.example.yaml` the settings file and `auth.example.yaml` the providers file, both in `./config` mounted read-only at `/config` (`TestConfigFile`, `TestAuthExample`) |
+| `deploy/k8s.yaml` | the example for Kubernetes, to copy into the repository that deploys; change it with the README |
 | `identity_test.go` | `TestProductionIdentity`: what production's sessions, tokens and data depend on, as literals (decision 0011); never edit it for a rename |
 | `docs/decisions/` | one short file per decision that is expensive to change (data model, sign-in, grants, storage; 0009: no worker); see its README |
 

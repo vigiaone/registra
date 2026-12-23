@@ -250,11 +250,10 @@ OIDC provider that came from the variables keeps its sessions and token owners a
 
 ### Other ways to run
 
-**Kubernetes.** Run the image (`registry.gutocarvalho.net/images/registra`) as a Deployment with
-a volume at `/data`, `registra.yaml` in a ConfigMap mounted as a directory (`REGISTRA_CONFIG`), the
-secrets in a Secret given through `envFrom`, `REGISTRA_DB` pointing at a
-PostgreSQL database the app's role owns, and your ingress terminating TLS. With
-[`REGISTRA_AUTH_DB`](#several-replicas) it needs no volume.
+**Kubernetes.** [`deploy/k8s.yaml`](deploy/k8s.yaml) has registra in two replicas, with
+their probes (`/livez`, `/readyz`), limits and a `PodDisruptionBudget`. Its first lines list the ConfigMap and the
+Secrets it expects; you provide PostgreSQL and the route. The accounts and sessions are in the
+database ([Several replicas](#several-replicas)), so no volume is needed.
 
 #### Several replicas
 
