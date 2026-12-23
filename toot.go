@@ -82,6 +82,60 @@ func toot(r Round, link, tags string) string {
 	return out
 }
 
+// plainToot is the same post for an account whose instance does not render Markdown
+// (posting.markdown: false): no marks, and one line per item, because Mastodon collapses the
+// spaces that would indent a second one.
+//
+//	Bolha Updates
+//
+//	• Stirling PDF 3.4.0→3.5.0 · spdf.bolha.in
+//	• Cofre Bolha (web UI) 4.9.7→4.9.8
+func plainToot(r Round, link, tags string) string {
+	var parts []string
+	for _, s := range sections {
+		var lines []string
+		for _, it := range r.Items {
+			if it.Family != s.family {
+				continue
+			}
+			line := "• " + it.label()
+			if v := it.versions(); v != "" {
+				line += " " + v
+			}
+			if it.URL != "" {
+				line += " · " + it.URL
+			}
+			lines = append(lines, line)
+		}
+		if len(lines) > 0 {
+			parts = append(parts, s.title+"\n\n"+strings.Join(lines, "\n"))
+		}
+	}
+	for _, end := range []string{link, tags} {
+		if end != "" {
+			parts = append(parts, end)
+		}
+	}
+	return strings.Join(parts, "\n\n")
+}
+
+// text is the post for a round under the settings in force.
+func (p postSettings) text(r Round, link string) string {
+	if p.plain {
+		return plainToot(r, link, p.tags)
+	}
+	return toot(r, link, p.tags)
+}
+
+// contentType is the format sent with the post. Plain text is said out loud: left out, an
+// instance that renders Markdown falls back to the account's own default, which may be Markdown.
+func (p postSettings) contentType() string {
+	if p.plain {
+		return "text/plain"
+	}
+	return "text/markdown"
+}
+
 // roundHash binds a publish form to what the page showed: the post's text and everything
 // else the site will show (notes, levels, security marks). If the round changed after the
 // page was opened, the hash no longer matches and nothing is published. The visibility is in

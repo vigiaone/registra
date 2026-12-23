@@ -270,7 +270,7 @@ func (s *server) handleAPIDraft(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	log.Printf("draft %s created by %s", rd.ID, rd.CreatedBy)
-	preview := toot(rd, s.link(rd.ID), s.posting().tags)
+	preview := s.posting().text(rd, s.link(rd.ID))
 	api.JSON(w, http.StatusCreated, map[string]any{
 		"version": version, "id": rd.ID, "status": rd.Status, "url": s.cfg.baseURL + "/drafts/" + rd.ID,
 		"preview": preview, "chars": utf8.RuneCountInString(preview), "max": s.posting().maxChars,

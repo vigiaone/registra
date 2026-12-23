@@ -92,6 +92,7 @@ type filePosting struct {
 	Visibility *string  `yaml:"visibility"`
 	Tags       []string `yaml:"tags"`
 	MaxChars   *int     `yaml:"max_chars"`
+	Markdown   *bool    `yaml:"markdown"`
 }
 
 // fileKeys: each file key and the variable it stands for, in the file's order.
@@ -111,12 +112,13 @@ var fileKeys = []struct{ key, env string }{
 	{"posting.visibility", "REGISTRA_POST_VISIBILITY"},
 	{"posting.tags", "REGISTRA_POST_TAGS"},
 	{"posting.max_chars", "REGISTRA_MAX_CHARS"},
+	{"posting.markdown", "REGISTRA_POST_MARKDOWN"},
 	{"metrics.listen", "REGISTRA_METRICS_LISTEN"},
 	// the optional parts append theirs (report.go: vigia_central.*)
 }
 
 // liveKeys change without a restart.
-var liveKeys = []string{"posting.visibility", "posting.tags", "posting.max_chars"}
+var liveKeys = []string{"posting.visibility", "posting.tags", "posting.max_chars", "posting.markdown"}
 
 // noFileKey: goweb sign-in variables registra.yaml has no key for. They were read from the
 // environment before 0.12.0; now the providers file (sign_in.providers_file) says these things.
@@ -382,6 +384,9 @@ func parseConfigFile(data []byte) (fileSettings, error) {
 		if fc.Posting.MaxChars != nil {
 			f["REGISTRA_MAX_CHARS"] = strconv.Itoa(*fc.Posting.MaxChars)
 		}
+		if fc.Posting.Markdown != nil {
+			f["REGISTRA_POST_MARKDOWN"] = strconv.FormatBool(*fc.Posting.Markdown)
+		}
 	}
 	if fc.Metrics.Listen != "" {
 		f["REGISTRA_METRICS_LISTEN"] = fc.Metrics.Listen
@@ -551,6 +556,7 @@ type apiSettings struct {
 		Visibility string   `json:"visibility"`
 		Tags       []string `json:"tags"`
 		MaxChars   int      `json:"max_chars"`
+		Markdown   bool     `json:"markdown"`
 	} `json:"posting"`
 }
 
@@ -572,6 +578,7 @@ func (s *server) apiConfig(w http.ResponseWriter, _ *http.Request) {
 	}
 	p := s.posting()
 	st.Posting.Enabled, st.Posting.Instance, st.Posting.Visibility, st.Posting.MaxChars = s.masto.enabled(), s.cfg.instance, p.visibility, p.maxChars
+	st.Posting.Markdown = !p.plain
 	st.Posting.Tags = strings.Fields(p.tags)
 	if st.Posting.Tags == nil {
 		st.Posting.Tags = []string{}

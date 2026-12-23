@@ -38,7 +38,8 @@ publish:
 - **Publish to the site and Mastodon**: posts the previewed text on the official account and
   publishes the round. The text is the house format (`## Bolha Updates`, `## GCN Updates`, the
   address in a sub-item, the vaults without one), a link to the round and the hashtags of
-  `posting.tags`.
+  `posting.tags`. With `posting.markdown: false` the same post goes out as plain text, one line per
+  item (`• Memos 1.0.0→1.1.0 · memos.gcn.sh`).
 - **Publish to the site only**, or **Discard**.
 - **Retract** a published round (listed under "Recently published" on the drafts page): it
   leaves every public page and feed and its post is deleted; the record stays on the drafts page
@@ -124,7 +125,8 @@ round is retracted:
    (`panel.env`), with the account's instance in `posting.instance` (`registra.yaml`; required
    with a token: registra won't start without it).
 
-Set `posting.max_chars` to the instance's post limit (500 on a stock Mastodon): a draft that
+Set `posting.markdown: false` when the instance does not render Markdown (a stock Mastodon does
+not), and `posting.max_chars` to the instance's post limit (500 on a stock Mastodon): a draft that
 would make a longer post is refused.
 
 | Token | Scopes | Account | For | Required |
@@ -241,6 +243,7 @@ keeps its name.
 | `posting.visibility` | `public` | `public`, `unlisted`, `private` or `direct` (`REGISTRA_POST_VISIBILITY`) |
 | `posting.tags` | none | hashtags that close every post, such as `#releases` (`REGISTRA_POST_TAGS`) |
 | `posting.max_chars` | `2400` | the instance's post limit, 500 on a stock Mastodon (`REGISTRA_MAX_CHARS`) |
+| `posting.markdown` | `true` | `false` writes the post as plain text, for an instance that does not render Markdown, as a stock Mastodon (`REGISTRA_POST_MARKDOWN`) |
 | `vigia_central.url`, `vigia_central.token_env`, `instance_name` | | optional: send the published rounds to a central platform (`REGISTRA_VIGIA_CENTRAL_URL`, `REGISTRA_VIGIA_CENTRAL_TOKEN_ENV`, `REGISTRA_INSTANCE_NAME`) |
 
 goweb's other sign-in variables (`REGISTRA_AUTH`, `REGISTRA_SESSION_TTL`, `REGISTRA_GLOBAL_ADMINS`,

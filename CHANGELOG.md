@@ -4,6 +4,15 @@ All notable changes to registra (called updates up to 0.4). Versions follow
 [SemVer](https://semver.org/); images are published as
 `registry.gutocarvalho.net/images/registra:<version>-<build>`.
 
+## 1.4.0 — 2026-12-23
+
+### Added
+- `posting.markdown: false` writes the post as plain text, for an instance that does not render
+  Markdown. Left out, the post is in Markdown as before.
+
+### Changed
+- The pages link to the Mastodon account, and mention it, only while posting to it is on.
+
 ## 1.3.0 — 2026-12-23
 
 ### Added

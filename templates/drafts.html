@@ -2,7 +2,7 @@
 <section class="hero">
   <p class="kicker">{{.T.kicker}}</p>
   <h1>{{.T.drafts_a}} <em>{{.T.drafts_b}}</em></h1>
-  <p class="lede">{{.T.drafts_lede}}</p>
+  <p class="lede">{{if .Posting}}{{.T.drafts_lede}}{{else}}{{.T.drafts_lede_site}}{{end}}</p>
   {{if .Editor}}<p><a class="btn" href="/drafts/new">{{.T.new_round}}</a></p>{{end}}
 </section>
 {{range .Data.Drafts}}

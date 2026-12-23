@@ -38,7 +38,7 @@ func (e errRefused) Error() string { return fmt.Sprintf("mastodon refused the po
 
 // post publishes text. key is the round's id: Mastodon keeps an idempotency key for an hour,
 // so retrying an interrupted post returns the first one instead of posting twice.
-func (m *mastodon) post(ctx context.Context, text, key, visibility string) (status, error) {
+func (m *mastodon) post(ctx context.Context, text, contentType, key, visibility string) (status, error) {
 	var st status
 	if !m.enabled() {
 		return st, errors.New("posting is off (no token)")
@@ -46,7 +46,7 @@ func (m *mastodon) post(ctx context.Context, text, key, visibility string) (stat
 	form := url.Values{
 		"status":       {text},
 		"visibility":   {visibility},
-		"content_type": {"text/markdown"},
+		"content_type": {contentType},
 		"language":     {"pt"},
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, m.instance+"/api/v1/statuses", strings.NewReader(form.Encode()))

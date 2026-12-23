@@ -361,6 +361,7 @@ paths:
                           visibility: {type: string, enum: [public, unlisted, private, direct]}
                           tags: {type: array, items: {type: string}}
                           max_chars: {type: integer}
+                          markdown: {type: boolean, description: "Whether the post is written in Markdown; false: plain text, for an instance that does not render it."}
   /api/v1/health:
     get:
       tags: [meta]

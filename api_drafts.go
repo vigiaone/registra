@@ -40,7 +40,7 @@ func (s *server) draftOf(rd Round) apiDraft {
 		items = []Item{}
 	}
 	p := s.posting()
-	preview := toot(rd, s.link(rd.ID), p.tags)
+	preview := p.text(rd, s.link(rd.ID))
 	d := apiDraft{ID: rd.ID, Status: rd.Status, URL: s.cfg.baseURL + "/drafts/" + rd.ID, CreatedAt: api.Time(rd.CreatedAt),
 		Note: rd.Note, NoteEN: rd.NoteEN, Items: items, LastError: rd.LastError,
 		Preview: preview, Chars: utf8.RuneCountInString(preview), Max: p.maxChars}
@@ -137,7 +137,7 @@ func (s *server) readDraft(w http.ResponseWriter, r *http.Request, id string) (R
 		link = s.now().In(saoPaulo).Format("2006-01-02") + "-00"
 	}
 	p := s.posting()
-	if n := utf8.RuneCountInString(toot(rd, s.link(link), p.tags)); n > p.maxChars {
+	if n := utf8.RuneCountInString(p.text(rd, s.link(link))); n > p.maxChars {
 		api.Fail(w, http.StatusUnprocessableEntity, struct {
 			api.Problem
 			Chars int `json:"chars"`

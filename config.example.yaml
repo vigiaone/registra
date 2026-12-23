@@ -39,6 +39,7 @@ posting:
   visibility: public                     # public, unlisted, private, direct
   tags: ["#bolhaverso"]                  # they close every post
   max_chars: 2400                        # the instance's post limit (500 on a stock Mastodon)
+  markdown: true                         # false on an instance that does not render Markdown, as a stock Mastodon
 
 # /metrics for Prometheus, on a port of its own (off when left out). It asks for no token: publish
 # it on 127.0.0.1 only, never through the reverse proxy. Changes on restart.

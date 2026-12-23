@@ -151,17 +151,18 @@ type page struct {
 	Status   int
 	ErrKey   string
 
-	Public bool       // cacheable, indexable; false for anything behind sign-in
-	User   *auth.User // signed in, if anyone
-	Editor bool
-	CSRF   template.HTML
+	Public  bool       // cacheable, indexable; false for anything behind sign-in
+	User    *auth.User // signed in, if anyone
+	Editor  bool
+	Posting bool // posting to Mastodon is on: only then the pages point to the account
+	CSRF    template.HTML
 
 	Data any // the page's own data
 }
 
 func (s *server) newPage(w http.ResponseWriter, r *http.Request) page {
 	lang := s.language(w, r)
-	p := page{Lang: lang, Family: s.cfg.family, T: translations[lang], Version: version, Path: r.URL.Path, Public: true}
+	p := page{Lang: lang, Family: s.cfg.family, T: translations[lang], Version: version, Path: r.URL.Path, Public: true, Posting: s.masto.enabled()}
 	if u, ok := s.auth.User(r); ok {
 		p.User = &u
 		p.Editor = u.Level >= auth.Editor
@@ -241,10 +242,11 @@ func (s *server) render(w http.ResponseWriter, status int, name string, data pag
 type postSettings struct {
 	tags, visibility string
 	maxChars         int
+	plain            bool // posting.markdown: false
 }
 
 func (s *server) setPosting(c config) {
-	s.live.Store(&postSettings{tags: c.tags, visibility: c.visibility, maxChars: c.maxChars})
+	s.live.Store(&postSettings{tags: c.tags, visibility: c.visibility, maxChars: c.maxChars, plain: c.plain})
 }
 
 // posting is the posting settings in force.

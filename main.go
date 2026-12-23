@@ -52,6 +52,7 @@ type config struct {
 	proxies    []netip.Prefix // whose X-Forwarded-For the draft API's failure limit believes
 	baseURL    string         // public URL, no trailing slash (links in posts and feeds)
 	maxChars   int            // the instance's post limit
+	plain      bool           // the post goes out as plain text, for an instance that does not render Markdown
 	instance   string         // the Mastodon instance of the official account
 	token      string         // the official account's token; empty = posting off
 	visibility string
@@ -171,6 +172,7 @@ func loadConfigFrom(get func(string) string, withAuth bool) (config, error) {
 		return c, fmt.Errorf("REGISTRA_MAX_CHARS must be a number from 200 to 100000 (the instance's post limit)")
 	}
 	c.maxChars = n
+	c.plain = env("REGISTRA_POST_MARKDOWN", "true") == "false"
 	for _, load := range configLoads {
 		if err := load(&c, get); err != nil {
 			return c, err
