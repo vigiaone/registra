@@ -4,11 +4,6 @@ All notable changes to registra (called updates up to 0.4). Versions follow
 [SemVer](https://semver.org/); images are published as
 `registry.gutocarvalho.net/images/registra:<version>-<build>`.
 
-## 1.4.2 — 2026-12-25
-
-### Added
-- The front page says what the module uses to do its work, with links: Mastodon.
-
 ## 1.4.1 — 2026-12-23
 
 ### Fixed
