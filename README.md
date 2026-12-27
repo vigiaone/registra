@@ -50,7 +50,8 @@ is posted and the page shows the new text.
 
 ## Install
 
-registra runs on any host with Docker. [`docker-compose.yml`](docker-compose.yml) brings
+registra is made and tested for containers: Docker Compose, described here, or
+[Kubernetes](#other-ways-to-run). Running it outside one is not recommended. It runs on any host with Docker. [`docker-compose.yml`](docker-compose.yml) brings
 everything it needs: registra and PostgreSQL. There is no worker; the one container serves the
 site, the API and the posting. Set aside half an hour; step 2 happens in the Mastodon web
 interface.
@@ -277,10 +278,13 @@ ended sessions it finds there, and from then on uses only the database. The file
 were: going back to them brings back a token revoked since. A round is changed by one request at a
 time, whichever replica it reaches; one replica at a time sends to the central platform.
 
-**From source.** `go build -o registra .`, then run `./registra` with `REGISTRA_CONFIG` naming a
-`registra.yaml` and the secrets of `panel.env.example` set. Without `REGISTRA_DB` it keeps everything in a SQLite file in
+**On SQLite.** Without `REGISTRA_DB` the container keeps everything in a SQLite file in
 `REGISTRA_DATA_DIR` ([decision 0002](docs/decisions/0002-sqlite-rounds.md)): fine for a small
 install; `registra import-sqlite` moves it to PostgreSQL later.
+
+**Outside a container: not recommended.** registra is made and tested for containers, with Docker
+Compose or Kubernetes. `go build -o registra .` gives a binary for development; as an installation
+it is not tested, and the container's isolation (read-only, no privileges) is lost.
 
 ## API
 

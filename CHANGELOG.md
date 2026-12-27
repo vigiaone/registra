@@ -4,6 +4,16 @@ All notable changes to registra (called updates up to 0.4). Versions follow
 [SemVer](https://semver.org/); images are published as
 `registry.gutocarvalho.net/images/registra:<version>-<build>`.
 
+## 1.5.0 — 2026-12-27
+
+### Added
+- With `vigia_central`, each report says where registra runs (Kubernetes, Docker, Podman or directly
+  on the machine), which it finds out by itself (goweb 0.40).
+
+### Changed
+- The README says it: registra is made and tested for containers, and running the binary directly
+  on a machine is not recommended.
+
 ## 1.4.1 — 2026-12-23
 
 ### Fixed
