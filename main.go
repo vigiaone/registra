@@ -44,18 +44,19 @@ var assetFS embed.FS
 // config holds every setting: registra.yaml's (config_file.go, decision 0010) and the few the
 // environment holds (where it listens, its data, the secrets).
 type config struct {
-	listen     string         // address to listen on, host:port; ":8080" listens on every address
-	lang       string         // language when the browser asks for neither pt nor en; also the feeds'
-	family     string         // bolha (yellow) or gcn (red): the look, see VISUAL.md
-	dataDir    string         // the draft tokens (and the SQLite file when db is not set)
-	authDB     string         // REGISTRA_AUTH_DB: the draft tokens and ended sessions in a database (several replicas)
-	db         string         // a postgres:// DSN, or a SQLite file path (default <dataDir>/updates.db)
-	proxies    []netip.Prefix // whose X-Forwarded-For the draft API's failure limit believes
-	baseURL    string         // public URL, no trailing slash (links in posts and feeds)
-	maxChars   int            // the instance's post limit
-	plain      bool           // the post goes out as plain text, for an instance that does not render Markdown
-	instance   string         // the Mastodon instance of the official account
-	token      string         // the official account's token; empty = posting off
+	listen     string                       // address to listen on, host:port; ":8080" listens on every address
+	lang       string                       // language when the browser asks for neither pt nor en; also the feeds'
+	family     string                       // bolha (yellow) or gcn (red): the look, see VISUAL.md
+	texts      map[string]map[string]string // the texts of the pages and feeds, with the installation's own (texts.go)
+	dataDir    string                       // the draft tokens (and the SQLite file when db is not set)
+	authDB     string                       // REGISTRA_AUTH_DB: the draft tokens and ended sessions in a database (several replicas)
+	db         string                       // a postgres:// DSN, or a SQLite file path (default <dataDir>/updates.db)
+	proxies    []netip.Prefix               // whose X-Forwarded-For the draft API's failure limit believes
+	baseURL    string                       // public URL, no trailing slash (links in posts and feeds)
+	maxChars   int                          // the instance's post limit
+	plain      bool                         // the post goes out as plain text, for an instance that does not render Markdown
+	instance   string                       // the Mastodon instance of the official account
+	token      string                       // the official account's token; empty = posting off
 	visibility string
 	feedIDBase string   // base of the feed entry ids; kept on the first domain so readers see no repeats
 	tags       string   // hashtags that close every post, space separated; empty = none
@@ -142,6 +143,10 @@ func loadConfigFrom(get func(string) string, withAuth bool) (config, error) {
 	c.authDB = strings.TrimSpace(get(authDBEnv))
 	c.feedIDBase = strings.TrimRight(get("REGISTRA_FEED_ID_BASE"), "/")
 	c.roles, c.signIn = get("REGISTRA_ROLES"), strings.TrimRight(get("REGISTRA_INSTANCE"), "/")
+	var err error
+	if c.texts, err = siteTexts(get("REGISTRA_TEXTS")); err != nil {
+		return c, err
+	}
 	tags, err := parseTags(get("REGISTRA_POST_TAGS"))
 	if err != nil {
 		return c, err

@@ -1,10 +1,10 @@
 # registra
 
-The bolha's release log, at [registra.bolha.io](https://registra.bolha.io): every upgrade of the
-bolha and gcn services, with the old version, the new one and the reason. Each batch of
+A release log for your services: every upgrade, with the old version, the new one and the reason.
+The bolha's is at [registra.bolha.io](https://registra.bolha.io). Each batch of
 upgrades is a **round**: the agent that did the work sends it as a draft, a person checks the
 exact post and publishes it to the site and, in the same click, to the
-[@atualizacoes](https://bolha.us/@atualizacoes) account on bolha.us. It is part of the vigia
+official Mastodon account ([@atualizacoes](https://bolha.us/@atualizacoes), there). It is part of the vigia
 stack, with monitora, rastreia and atualiza, and speaks the same API.
 
 ## Made for agents
@@ -252,6 +252,7 @@ keeps its name.
 | `base_url` | | the public URL, https (`REGISTRA_BASE_URL`); required by the server |
 | `lang` | `pt` | language when the browser asks for neither pt nor en; the feeds' language (`REGISTRA_LANG`) |
 | `family` | `bolha` | the look: `bolha` (yellow) or `gcn` (red) (`REGISTRA_FAMILY`) |
+| `texts` | general texts | whose release log this is, in your own words: `texts.<pt or en>.<key>`, at most 400 characters each. Keys: `kicker`, `hero_a`, `hero_b` (the title, its second part in color), `lede`, `lede_post`, `meta_description`, `feed_title`, `feed_author`, the family names `fam_bolha`, `fam_gcn`, `fam_both`, `seg_bolha` and `seg_gcn` (on the draft's form), and `legend_family` |
 | `feed_id_base` | | base of the feed entry ids, when it must stay on an older domain (`REGISTRA_FEED_ID_BASE`) |
 | `link_domains` | any | the only domains an item's address may be on, each with its subdomains; left out = any host name, never an IP address; read at start (`REGISTRA_LINK_DOMAINS`) |
 | `trusted_proxies` | none | whose `X-Forwarded-For` the draft API's failure limit believes: the address the edge connects from, as the container sees it; without it every caller behind the proxy shares one address (`REGISTRA_TRUSTED_PROXIES`) |

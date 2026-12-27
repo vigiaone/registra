@@ -386,7 +386,7 @@ func TestChangelogHasVersion(t *testing.T) {
 
 func TestLanguage(t *testing.T) {
 	f := newFixture(t, false)
-	if body := f.do("GET", "/", nil, map[string]string{"Accept-Language": "en-US,en;q=0.9"}).Body.String(); !strings.Contains(body, `lang="en"`) || !strings.Contains(body, "What changed") {
+	if body := f.do("GET", "/", nil, map[string]string{"Accept-Language": "en-US,en;q=0.9"}).Body.String(); !strings.Contains(body, `lang="en"`) || !strings.Contains(body, "What was") {
 		t.Fatal("Accept-Language en did not give English")
 	}
 	if body := f.do("GET", "/", nil, map[string]string{"Accept-Language": "de"}).Body.String(); !strings.Contains(body, `lang="pt"`) {

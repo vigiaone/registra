@@ -34,6 +34,8 @@ import (
 //	base_url: https://registra.bolha.io
 //	lang: pt
 //	family: bolha
+//	texts:                              # optional: whose release log this is, in its own words
+//	  pt: {hero_a: O que mudou, hero_b: na bolha}
 //	feed_id_base: https://updates.bolha.io
 //	link_domains: [bolha.us, bolha.io]  # the domains an item's address may be on; left out = any
 //	trusted_proxies: [172.18.0.1]       # whose X-Forwarded-For the draft API's limit believes
@@ -61,14 +63,15 @@ import (
 // restart with a broken file still starts).
 
 type fileConfig struct {
-	BaseURL     *string      `yaml:"base_url"`
-	Lang        *string      `yaml:"lang"`
-	Family      *string      `yaml:"family"`
-	FeedIDBase  *string      `yaml:"feed_id_base"`
-	LinkDomains []string     `yaml:"link_domains"`
-	Proxies     []string     `yaml:"trusted_proxies"`
-	SignIn      *fileSignIn  `yaml:"sign_in"`
-	Posting     *filePosting `yaml:"posting"`
+	BaseURL     *string                      `yaml:"base_url"`
+	Lang        *string                      `yaml:"lang"`
+	Family      *string                      `yaml:"family"`
+	Texts       map[string]map[string]string `yaml:"texts"` // texts.go: language, key, text
+	FeedIDBase  *string                      `yaml:"feed_id_base"`
+	LinkDomains []string                     `yaml:"link_domains"`
+	Proxies     []string                     `yaml:"trusted_proxies"`
+	SignIn      *fileSignIn                  `yaml:"sign_in"`
+	Posting     *filePosting                 `yaml:"posting"`
 	// Metrics: the /metrics listener (goweb metrics, its decision 0018)
 	Metrics metrics.Config `yaml:"metrics"`
 	// Updates: the daily lookup of new versions (goweb release, its decision 0022)
@@ -103,6 +106,7 @@ var fileKeys = []struct{ key, env string }{
 	{"base_url", "REGISTRA_BASE_URL"},
 	{"lang", "REGISTRA_LANG"},
 	{"family", "REGISTRA_FAMILY"},
+	{"texts", "REGISTRA_TEXTS"},
 	{"feed_id_base", "REGISTRA_FEED_ID_BASE"},
 	{"link_domains", "REGISTRA_LINK_DOMAINS"},
 	{"trusted_proxies", "REGISTRA_TRUSTED_PROXIES"},
@@ -340,6 +344,11 @@ func parseConfigFile(data []byte) (fileSettings, error) {
 	}
 	errs := []error{str("REGISTRA_BASE_URL", fc.BaseURL), str("REGISTRA_LANG", fc.Lang),
 		str("REGISTRA_FAMILY", fc.Family), str("REGISTRA_FEED_ID_BASE", fc.FeedIDBase)}
+	if fc.Texts != nil {
+		own, err := encodeTexts(fc.Texts)
+		errs = append(errs, err)
+		f["REGISTRA_TEXTS"] = own
+	}
 	if fc.LinkDomains != nil {
 		for _, d := range fc.LinkDomains {
 			if strings.ContainsAny(d, " ,") || strings.TrimSpace(d) == "" {

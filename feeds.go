@@ -11,7 +11,7 @@ import (
 )
 
 // The feeds carry the last 30 published rounds, in the app's default language, for people
-// who follow the bolha outside Mastodon.
+// who follow the rounds outside Mastodon.
 
 const feedSize = 30
 
@@ -97,7 +97,7 @@ func (s *server) handleAtom(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	lang, base, idBase := s.cfg.lang, s.cfg.baseURL, s.feedIDBase()
-	f := atomFeed{Title: translations[lang]["feed_title"], ID: idBase + "/", Author: atomAuthor{"bolha.io"},
+	f := atomFeed{Title: s.text(lang)["feed_title"], ID: idBase + "/", Author: atomAuthor{s.text(lang)["feed_author"]},
 		Links: []atomLink{{Href: base + "/"}, {Href: base + "/feed.xml", Rel: "self"}}}
 	f.Updated = time.Unix(0, 0).UTC().Format(time.RFC3339)
 	if len(rs) > 0 {
@@ -136,7 +136,7 @@ func (s *server) handleJSONFeed(w http.ResponseWriter, r *http.Request) {
 		Items         []Item `json:"_updates"` // the structured items, for scripts
 	}
 	out := map[string]any{
-		"version": "https://jsonfeed.org/version/1.1", "title": translations[lang]["feed_title"],
+		"version": "https://jsonfeed.org/version/1.1", "title": s.text(lang)["feed_title"],
 		"home_page_url": base + "/", "feed_url": base + "/feed.json", "language": lang,
 	}
 	items := []jsonItem{}

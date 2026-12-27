@@ -4,6 +4,17 @@ All notable changes to registra (called updates up to 0.4). Versions follow
 [SemVer](https://semver.org/); images are published as
 `registry.gutocarvalho.net/images/registra:<version>-<build>`.
 
+## 1.7.0 — 2026-12-27
+
+### Added
+- `texts` in `registra.yaml`: the title, the introduction, the feeds' name and the names of the two
+  families, in the installation's own words (decision 0013).
+
+### Changed
+- Without `texts`, the pages speak of the services in general: the title asks "What was updated?",
+  and the families are called community and internal. The API's values stay `bolha`, `gcn` and
+  `both`.
+
 ## 1.6.1 — 2026-12-27
 
 ### Changed

@@ -163,9 +163,17 @@ type page struct {
 	Data any // the page's own data
 }
 
+// text is the language's texts: the installation's own over the translations.
+func (s *server) text(lang string) map[string]string {
+	if t := s.cfg.texts[lang]; t != nil {
+		return t
+	}
+	return translations[lang]
+}
+
 func (s *server) newPage(w http.ResponseWriter, r *http.Request) page {
 	lang := s.language(w, r)
-	p := page{Lang: lang, Family: s.cfg.family, T: translations[lang], Version: version, Release: s.latest.View("registra", version, lang, false), Path: r.URL.Path, Public: true, Posting: s.masto.enabled()}
+	p := page{Lang: lang, Family: s.cfg.family, T: s.text(lang), Version: version, Release: s.latest.View("registra", version, lang, false), Path: r.URL.Path, Public: true, Posting: s.masto.enabled()}
 	if u, ok := s.auth.User(r); ok {
 		p.Release = s.latest.View("registra", version, lang, u.Level >= auth.Admin)
 		p.User = &u

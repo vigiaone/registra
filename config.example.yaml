@@ -11,6 +11,11 @@
 base_url: https://registra.bolha.io      # the public URL (behind HTTPS: the sign-in cookie needs it)
 lang: pt                                 # pt or en: when the browser asks for neither; the feeds' language
 family: gcn                              # gcn (red), the vigia look, or bolha (yellow; the default)
+# Whose release log this is, in your own words; left out, the pages say "What was updated?".
+# The other keys are in the README's table. Changes on restart.
+# texts:
+#   en: {hero_a: What changed, hero_b: at Example, fam_bolha: public, fam_gcn: internal}
+#   pt: {hero_a: O que mudou, hero_b: na Exemplo, fam_bolha: público, fam_gcn: interno}
 feed_id_base: https://updates.bolha.io   # only after a domain change (readers see no repeats)
 # the only domains an item's address may be on (each allows its subdomains); left out, any host
 # name (never an IP address)
