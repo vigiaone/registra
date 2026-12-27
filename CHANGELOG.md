@@ -7,6 +7,7 @@ All notable changes to registra (called updates up to 0.4). Versions follow
 ## 1.8.0 — 2026-12-27
 
 ### Changed
+- The label above the titles reads "vigia · registra", as in every module of the family.
 - The Mastodon post's sections, the draft page and the sign-in messages no longer name the bolha: "Community
   updates", "Internal updates", "Community and internal updates" in the installation's `lang`. Your own titles go
   in `texts` (`post_bolha`, `post_gcn`, `post_both`).
