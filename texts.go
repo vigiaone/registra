@@ -14,7 +14,8 @@ import (
 
 // ownTexts are the texts an installation may write, in the order the documentation lists them.
 var ownTexts = []string{"kicker", "hero_a", "hero_b", "lede", "lede_post", "meta_description",
-	"feed_title", "feed_author", "fam_bolha", "fam_gcn", "fam_both", "legend_family", "seg_bolha", "seg_gcn"}
+	"feed_title", "feed_author", "fam_bolha", "fam_gcn", "fam_both", "legend_family", "seg_bolha", "seg_gcn",
+	"post_bolha", "post_gcn", "post_both"}
 
 const maxText = 400 // characters in one text
 

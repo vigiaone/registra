@@ -17,15 +17,21 @@ import (
 //	- Cofre Bolha (web UI)
 //	  - 4.9.7→4.9.8
 //
-// One section per family (Bolha, GCN, then Bolha + GCN). An item with an address shows the
+// One section per family (bolha, gcn, then both), under the installation's own titles (post_bolha,
+// post_gcn and post_both in registra.yaml's texts; those above are the bolha's). An item with an address shows the
 // versions on its line and the address below; one without (the vaults never have one) shows
 // the versions below. A link to the round on the site follows, and the hashtags of
 // REGISTRA_POST_TAGS (#bolhaverso on bolha.us), if any, close the post.
 
-var sections = []struct{ family, title string }{
-	{"bolha", "Bolha Updates"},
-	{"gcn", "GCN Updates"},
-	{"both", "Bolha + GCN Updates"},
+var sectionOrder = []string{"bolha", "gcn", "both"}
+
+// sectionTitles are the post's titles by family, in the language of the installation.
+func sectionTitles(t map[string]string) map[string]string {
+	out := map[string]string{}
+	for _, f := range sectionOrder {
+		out[f] = t["post_"+f]
+	}
+	return out
 }
 
 func (it Item) label() string {
@@ -44,19 +50,19 @@ func (it Item) versions() string {
 
 // toot is the text of the post for a round. link is the round's page ("" = no link); tags
 // are the hashtags that close it ("" = none).
-func toot(r Round, link, tags string) string {
+func toot(r Round, link, tags string, titles map[string]string) string {
 	var b strings.Builder
-	for _, s := range sections {
+	for _, family := range sectionOrder {
 		first := true
 		for _, it := range r.Items {
-			if it.Family != s.family {
+			if it.Family != family {
 				continue
 			}
 			if first {
 				if b.Len() > 0 {
 					b.WriteString("\n")
 				}
-				b.WriteString("## " + s.title + "\n\n")
+				b.WriteString("## " + titles[family] + "\n\n")
 				first = false
 			}
 			v := it.versions()
@@ -90,12 +96,12 @@ func toot(r Round, link, tags string) string {
 //
 //	• Stirling PDF 3.4.0→3.5.0 · spdf.bolha.in
 //	• Cofre Bolha (web UI) 4.9.7→4.9.8
-func plainToot(r Round, link, tags string) string {
+func plainToot(r Round, link, tags string, titles map[string]string) string {
 	var parts []string
-	for _, s := range sections {
+	for _, family := range sectionOrder {
 		var lines []string
 		for _, it := range r.Items {
-			if it.Family != s.family {
+			if it.Family != family {
 				continue
 			}
 			line := "• " + it.label()
@@ -108,7 +114,7 @@ func plainToot(r Round, link, tags string) string {
 			lines = append(lines, line)
 		}
 		if len(lines) > 0 {
-			parts = append(parts, s.title+"\n\n"+strings.Join(lines, "\n"))
+			parts = append(parts, titles[family]+"\n\n"+strings.Join(lines, "\n"))
 		}
 	}
 	for _, end := range []string{link, tags} {
@@ -122,9 +128,9 @@ func plainToot(r Round, link, tags string) string {
 // text is the post for a round under the settings in force.
 func (p postSettings) text(r Round, link string) string {
 	if p.plain {
-		return plainToot(r, link, p.tags)
+		return plainToot(r, link, p.tags, p.titles)
 	}
-	return toot(r, link, p.tags)
+	return toot(r, link, p.tags, p.titles)
 }
 
 // contentType is the format sent with the post. Plain text is said out loud: left out, an

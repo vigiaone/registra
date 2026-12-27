@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -203,4 +204,16 @@ func containsLink(content, link string) bool {
 		}
 		i = end
 	}
+}
+
+// accountRE is a Mastodon account's name, without the instance.
+var accountRE = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$`)
+
+// accountLink is the posting account as the footer shows it, and its page.
+func accountLink(instance, account string) (string, string) {
+	host, ok := strings.CutPrefix(instance, "https://")
+	if account == "" || !ok {
+		return "", ""
+	}
+	return "@" + account + "@" + host, instance + "/@" + account
 }

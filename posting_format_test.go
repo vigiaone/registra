@@ -18,10 +18,10 @@ func TestPlainToot(t *testing.T) {
 	link := "https://updates.test/r/2026-11-22-1"
 	want := "Bolha Updates\n\n• Stirling PDF 3.4.0→3.5.0 · spdf.bolha.in\n• Cofre Bolha (web UI) 4.9.7→4.9.8\n\n" +
 		"GCN Updates\n\n• Site · x.gcn.sh\n• Nada\n\n" + link + "\n\n#bolhaverso"
-	if got := plainToot(r, link, "#bolhaverso"); got != want {
+	if got := plainToot(r, link, "#bolhaverso", houseTitles); got != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
-	if got := plainToot(Round{Items: r.Items[3:]}, "", ""); got != "GCN Updates\n\n• Nada" {
+	if got := plainToot(Round{Items: r.Items[3:]}, "", "", houseTitles); got != "GCN Updates\n\n• Nada" {
 		t.Errorf("no link, no tags: %q", got)
 	}
 }
@@ -34,7 +34,7 @@ func TestPublishPlainText(t *testing.T) {
 	d := f.draft(Round{Items: []Item{{App: "memos", Name: "Memos", Family: "gcn", From: "1.0.0", To: "1.1.0", URL: "memos.gcn.sh"}}})
 	publish := func() int {
 		hash, csrf, cc := f.draftForm(d.ID, c)
-		if strings.Contains(f.get("/drafts/"+d.ID, c).Body.String(), "## GCN Updates") == f.s.posting().plain {
+		if strings.Contains(f.get("/drafts/"+d.ID, c).Body.String(), "## Atualizações internas") == f.s.posting().plain {
 			t.Errorf("preview is not in the format in force (plain %v)", f.s.posting().plain)
 		}
 		if page := f.get("/drafts/"+d.ID, c).Body.String(); strings.Contains(page, " data-plain") != f.s.posting().plain || !strings.Contains(page, `data-tags="#bolhaverso"`) {
@@ -42,7 +42,7 @@ func TestPublishPlainText(t *testing.T) {
 		}
 		// an old page: its hash was made with Markdown
 		if f.s.posting().plain {
-			old := roundHash(d, toot(d, f.s.link(d.ID), f.s.cfg.tags), f.s.cfg.visibility)
+			old := roundHash(d, toot(d, f.s.link(d.ID), f.s.cfg.tags, f.s.posting().titles), f.s.cfg.visibility)
 			if w := f.post("/drafts/"+d.ID+"/publish", url.Values{"hash": {old}, "mode": {"mastodon"}, "csrf": {csrf}}, "same-origin", c, cc); w.Code != 409 || f.masto.postCount() != 0 {
 				t.Fatalf("format changed under the page: %d, %d posts", w.Code, f.masto.postCount())
 			}
@@ -56,7 +56,7 @@ func TestPublishPlainText(t *testing.T) {
 		t.Fatalf("publish: %d, %d posts", code, f.masto.postCount())
 	}
 	p := f.masto.posts[0]
-	if p.Get("content_type") != "text/plain" || p.Get("status") != plainToot(d, f.s.link(d.ID), cfg.tags) {
+	if p.Get("content_type") != "text/plain" || p.Get("status") != plainToot(d, f.s.link(d.ID), cfg.tags, f.s.posting().titles) {
 		t.Errorf("posted %q as %q", p.Get("status"), p.Get("content_type"))
 	}
 
@@ -101,8 +101,8 @@ func TestPreviewScriptMatchesServer(t *testing.T) {
 		{Items: []Item{{Name: "Só um", Family: "both"}}},
 	}
 	secs := [][2]string{}
-	for _, s := range sections {
-		secs = append(secs, [2]string{s.family, s.title})
+	for _, family := range sectionOrder {
+		secs = append(secs, [2]string{family, houseTitles[family]})
 	}
 	const js = `const d = require("./assets/draft.js"), [f, items, s, link, tags] = JSON.parse(process.argv[1]);
 process.stdout.write(d[f](items, s, link, tags))`
@@ -115,7 +115,7 @@ process.stdout.write(d[f](items, s, link, tags))`
 			for f, plain := range map[string]bool{"toot": false, "plainToot": true} {
 				in, _ := json.Marshal([]any{f, items, secs, end[0], end[1]})
 				got, err := exec.Command(node, "-e", js, string(in)).CombinedOutput()
-				if want := (postSettings{tags: end[1], plain: plain}).text(r, end[0]); err != nil || string(got) != want {
+				if want := (postSettings{tags: end[1], plain: plain, titles: houseTitles}).text(r, end[0]); err != nil || string(got) != want {
 					t.Errorf("%s: %v\nscript:\n%s\nserver:\n%s", f, err, got, want)
 				}
 			}
@@ -127,6 +127,7 @@ process.stdout.write(d[f](items, s, link, tags))`
 func TestAccountLinkOnlyWhenPosting(t *testing.T) {
 	for _, on := range []bool{true, false} {
 		f := newFixture(t, on)
+		f.s.cfg.instance, f.s.cfg.account = "https://bolha.us", "atualizacoes"
 		c := f.login("Magos")
 		for _, lang := range []string{"pt", "en"} {
 			for _, path := range []string{"/", "/apps", "/search", "/api-docs", "/release-notes", "/nothing-here"} {

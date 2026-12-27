@@ -251,8 +251,8 @@ keeps its name.
 |---|---|---|
 | `base_url` | | the public URL, https (`REGISTRA_BASE_URL`); required by the server |
 | `lang` | `pt` | language when the browser asks for neither pt nor en; the feeds' language (`REGISTRA_LANG`) |
-| `family` | `bolha` | the look: `bolha` (yellow) or `gcn` (red) (`REGISTRA_FAMILY`) |
-| `texts` | general texts | whose release log this is, in your own words: `texts.<pt or en>.<key>`, at most 400 characters each. Keys: `kicker`, `hero_a`, `hero_b` (the title, its second part in color), `lede`, `lede_post`, `meta_description`, `feed_title`, `feed_author`, the family names `fam_bolha`, `fam_gcn`, `fam_both`, `seg_bolha` and `seg_gcn` (on the draft's form), and `legend_family` |
+| `family` | `gcn` | the look: `gcn` (red) or `bolha` (yellow) (`REGISTRA_FAMILY`) |
+| `texts` | general texts | whose release log this is, in your own words: `texts.<pt or en>.<key>`, at most 400 characters each. Keys: `kicker`, `hero_a`, `hero_b` (the title, its second part in color), `lede`, `lede_post`, `meta_description`, `feed_title`, `feed_author`, the family names `fam_bolha`, `fam_gcn`, `fam_both`, `seg_bolha` and `seg_gcn` (on the draft's form), `legend_family`, and the titles of the post's sections `post_bolha`, `post_gcn`, `post_both` (always in the installation's `lang`) |
 | `feed_id_base` | | base of the feed entry ids, when it must stay on an older domain (`REGISTRA_FEED_ID_BASE`) |
 | `link_domains` | any | the only domains an item's address may be on, each with its subdomains; left out = any host name, never an IP address; read at start (`REGISTRA_LINK_DOMAINS`) |
 | `trusted_proxies` | none | whose `X-Forwarded-For` the draft API's failure limit believes: the address the edge connects from, as the container sees it; without it every caller behind the proxy shares one address (`REGISTRA_TRUSTED_PROXIES`) |
@@ -263,6 +263,7 @@ keeps its name.
 | `posting.visibility` | `public` | `public`, `unlisted`, `private` or `direct` (`REGISTRA_POST_VISIBILITY`) |
 | `posting.tags` | none | hashtags that close every post, such as `#releases` (`REGISTRA_POST_TAGS`) |
 | `posting.max_chars` | `2400` | the instance's post limit, 500 on a stock Mastodon (`REGISTRA_MAX_CHARS`) |
+| `posting.account` | | the posting account's name, without the instance: the footer links to it (`REGISTRA_POST_ACCOUNT`) |
 | `posting.markdown` | `true` | `false` writes the post as plain text, for an instance that does not render Markdown, as a stock Mastodon (`REGISTRA_POST_MARKDOWN`) |
 | `vigia_central.url`, `vigia_central.token_env`, `instance_name` | | optional: send the published rounds to a central platform (`REGISTRA_VIGIA_CENTRAL_URL`, `REGISTRA_VIGIA_CENTRAL_TOKEN_ENV`, `REGISTRA_INSTANCE_NAME`) |
 

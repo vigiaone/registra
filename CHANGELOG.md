@@ -4,6 +4,15 @@ All notable changes to registra (called updates up to 0.4). Versions follow
 [SemVer](https://semver.org/); images are published as
 `registry.gutocarvalho.net/images/registra:<version>-<build>`.
 
+## 1.8.0 — 2026-12-27
+
+### Changed
+- The Mastodon post's sections, the draft page and the sign-in messages no longer name the bolha: "Community
+  updates", "Internal updates", "Community and internal updates" in the installation's `lang`. Your own titles go
+  in `texts` (`post_bolha`, `post_gcn`, `post_both`).
+- The footer links to the posting account only when `posting.account` names it; it always pointed to the bolha's.
+- Left out of the file, `family` is now `gcn` (red, the look of the family); it was `bolha`.
+
 ## 1.7.0 — 2026-12-27
 
 ### Added

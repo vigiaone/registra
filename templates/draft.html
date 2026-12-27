@@ -139,10 +139,10 @@
       {{template "edit-field" (dict "N" "to" "I" $i "L" $t.field_to "V" $r.To "Max" 40 "C" "s2 half" "P" "" "Mono" true "Err" (index $err "to") "T" $t)}}
       <div class="f s2" role="radiogroup" aria-labelledby="family_{{$i}}_l">
         <span class="lab" id="family_{{$i}}_l">{{$t.field_family}}</span>
-        <div class="seg">{{range $f := families_list}}<label><input type="radio" name="family_{{$i}}" value="{{$f}}" data-f="family" data-title="{{section_of $f}}" data-label="{{index $t (printf "fam_%s" $f)}}"{{if eq $f $r.Family}} checked{{end}}>{{index $t (printf "seg_%s" $f)}}</label>{{end}}</div>
+        <div class="seg">{{range $f := families_list}}<label><input type="radio" name="family_{{$i}}" value="{{$f}}" data-f="family" data-title="{{index $t (printf "post_%s" $f)}}" data-label="{{index $t (printf "fam_%s" $f)}}"{{if eq $f $r.Family}} checked{{end}}>{{index $t (printf "seg_%s" $f)}}</label>{{end}}</div>
         {{with index $err "family"}}<p class="err">{{index $t (printf "err_%s" .)}}</p>{{end}}
       </div>
-      {{template "edit-field" (dict "N" "url" "I" $i "L" $t.field_url "V" $r.URL "Max" 100 "C" "s6" "P" "spdf.bolha.in" "Opt" true "Err" (index $err "url") "T" $t)}}
+      {{template "edit-field" (dict "N" "url" "I" $i "L" $t.field_url "V" $r.URL "Max" 100 "C" "s6" "P" "pdf.example.org" "Opt" true "Err" (index $err "url") "T" $t)}}
       <p class="hint s6 cofre-hint" hidden>{{$t.cofre_hint}}</p>
     </div></fieldset>
     <fieldset class="grp"><legend>{{$t.site_only}}</legend><div class="cols">

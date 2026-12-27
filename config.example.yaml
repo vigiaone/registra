@@ -10,7 +10,7 @@
 
 base_url: https://registra.bolha.io      # the public URL (behind HTTPS: the sign-in cookie needs it)
 lang: pt                                 # pt or en: when the browser asks for neither; the feeds' language
-family: gcn                              # gcn (red), the vigia look, or bolha (yellow; the default)
+family: gcn                              # gcn (red), the vigia look, or bolha (yellow)
 # Whose release log this is, in your own words; left out, the pages say "What was updated?".
 # The other keys are in the README's table. Changes on restart.
 # texts:
@@ -44,6 +44,7 @@ posting:
   visibility: public                     # public, unlisted, private, direct
   tags: ["#bolhaverso"]                  # they close every post
   max_chars: 2400                        # the instance's post limit (500 on a stock Mastodon)
+  # account: releases                   # its name there; the footer links to it
   markdown: true                         # false on an instance that does not render Markdown, as a stock Mastodon
 
 # /metrics for Prometheus, on a port of its own (off when left out). It asks for no token: publish

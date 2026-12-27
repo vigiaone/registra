@@ -62,6 +62,9 @@ var translations = map[string]map[string]string{
 		"fam_bolha":       "comunidade",
 		"fam_gcn":         "interno",
 		"fam_both":        "comunidade + interno",
+		"post_bolha":      "Atualizações da comunidade",
+		"post_gcn":        "Atualizações internas",
+		"post_both":       "Atualizações da comunidade e internas",
 		"level_patch":     "patch",
 		"level_minor":     "minor",
 		"level_major":     "major",
@@ -82,7 +85,7 @@ var translations = map[string]map[string]string{
 		"empty":         "Nada por aqui ainda.",
 		"newer":         "mais novas",
 		"older":         "mais antigas",
-		"mastodon_post": "post na @atualizacoes",
+		"mastodon_post": "post no Mastodon",
 		"round":         "Rodada",
 		"items":         "itens",
 		"item":          "Item",
@@ -99,7 +102,7 @@ var translations = map[string]map[string]string{
 
 		"drafts_a":                "Rodadas",
 		"drafts_b":                "esperando",
-		"drafts_lede":             "Rascunhos enviados por quem fez os upgrades. Confira a prévia e publique no site e na @atualizacoes.",
+		"drafts_lede":             "Rascunhos enviados por quem fez os upgrades. Confira a prévia e publique no site e no Mastodon.",
 		"drafts_lede_site":        "Rascunhos enviados por quem fez os upgrades. Confira e publique no site.",
 		"new_round":               "Nova rodada",
 		"no_drafts":               "Nenhum rascunho esperando.",
@@ -111,7 +114,7 @@ var translations = map[string]map[string]string{
 		"recent_published":        "Publicadas recentemente",
 		"recent_help":             "Abra uma rodada para retirá-la, caso tenha saído com erro.",
 		"retract_title":           "Retirar publicação",
-		"retract_help":            "Tira a rodada do site e do feed e apaga o post da @atualizacoes. Não dá para desfazer: para corrigir, mande uma rodada nova.",
+		"retract_help":            "Tira a rodada do site e do feed e apaga o post do Mastodon. Não dá para desfazer: para corrigir, mande uma rodada nova.",
 		"retract_help_imported":   "Tira a rodada do site e do feed. O post antigo é de outra conta e fica no Mastodon.",
 		"retract_reason":          "Motivo",
 		"retract_confirm_label":   "Confirmo que quero retirar esta rodada",
@@ -125,7 +128,7 @@ var translations = map[string]map[string]string{
 		"msg_not_published":       "Esta rodada não está publicada.",
 		"last_error":              "A última tentativa de postar falhou",
 		"sent_by":                 "enviado por",
-		"preview":                 "Prévia do post na @atualizacoes",
+		"preview":                 "Prévia do post no Mastodon",
 		"preview_off":             "Prévia do post (a postagem está desligada)",
 		"publish_both":            "Publicar no site e no Mastodon",
 		"retry_post":              "Tentar postar de novo",
@@ -202,8 +205,8 @@ var translations = map[string]map[string]string{
 		"error_500":     "Erro interno. Tente de novo em instantes.",
 		"error_other":   "Não foi possível atender o pedido.",
 		"auth_expired":  "O login demorou demais ou foi interrompido. Tente entrar de novo.",
-		"auth_denied":   "O login foi cancelado no bolha.us.",
-		"auth_upstream": "O bolha.us não respondeu como esperado. Tente de novo em instantes.",
+		"auth_denied":   "O login foi cancelado.",
+		"auth_upstream": "O serviço de login não respondeu como esperado. Tente de novo em instantes.",
 		"auth_role":     "Sua conta não tem acesso a esta página.",
 		"auth_form":     "O formulário expirou. Recarregue a página e tente de novo.",
 		"auth_internal": "Erro interno. Tente de novo em instantes.",
@@ -257,6 +260,9 @@ var translations = map[string]map[string]string{
 		"fam_bolha":       "community",
 		"fam_gcn":         "internal",
 		"fam_both":        "community + internal",
+		"post_bolha":      "Community updates",
+		"post_gcn":        "Internal updates",
+		"post_both":       "Community and internal updates",
 		"level_patch":     "patch",
 		"level_minor":     "minor",
 		"level_major":     "major",
@@ -277,7 +283,7 @@ var translations = map[string]map[string]string{
 		"empty":         "Nothing here yet.",
 		"newer":         "newer",
 		"older":         "older",
-		"mastodon_post": "post on @atualizacoes",
+		"mastodon_post": "post on Mastodon",
 		"round":         "Round",
 		"items":         "items",
 		"item":          "Item",
@@ -294,7 +300,7 @@ var translations = map[string]map[string]string{
 
 		"drafts_a":                "Rounds",
 		"drafts_b":                "waiting",
-		"drafts_lede":             "Drafts sent by whoever did the upgrades. Check the preview and publish to the site and to @atualizacoes.",
+		"drafts_lede":             "Drafts sent by whoever did the upgrades. Check the preview and publish to the site and to Mastodon.",
 		"drafts_lede_site":        "Drafts sent by whoever did the upgrades. Check them and publish to the site.",
 		"new_round":               "New round",
 		"no_drafts":               "No drafts waiting.",
@@ -306,7 +312,7 @@ var translations = map[string]map[string]string{
 		"recent_published":        "Recently published",
 		"recent_help":             "Open a round to retract it if it went out wrong.",
 		"retract_title":           "Retract",
-		"retract_help":            "Takes the round off the site and the feed and deletes the @atualizacoes post. It cannot be undone: to fix it, send a new round.",
+		"retract_help":            "Takes the round off the site and the feed and deletes the Mastodon post. It cannot be undone: to fix it, send a new round.",
 		"retract_help_imported":   "Takes the round off the site and the feed. The old post belongs to another account and stays on Mastodon.",
 		"retract_reason":          "Reason",
 		"retract_confirm_label":   "I confirm I want to retract this round",
@@ -320,7 +326,7 @@ var translations = map[string]map[string]string{
 		"msg_not_published":       "This round is not published.",
 		"last_error":              "The last post attempt failed",
 		"sent_by":                 "sent by",
-		"preview":                 "Preview of the post on @atualizacoes",
+		"preview":                 "Preview of the post on Mastodon",
 		"preview_off":             "Preview of the post (posting is off)",
 		"publish_both":            "Publish to the site and Mastodon",
 		"retry_post":              "Try posting again",
@@ -397,8 +403,8 @@ var translations = map[string]map[string]string{
 		"error_500":     "Internal error. Try again in a moment.",
 		"error_other":   "The request could not be served.",
 		"auth_expired":  "The sign-in took too long or was interrupted. Try signing in again.",
-		"auth_denied":   "The sign-in was cancelled on bolha.us.",
-		"auth_upstream": "bolha.us did not answer as expected. Try again in a moment.",
+		"auth_denied":   "The sign-in was cancelled.",
+		"auth_upstream": "The sign-in service did not answer as expected. Try again in a moment.",
 		"auth_role":     "Your account has no access to this page.",
 		"auth_form":     "The form expired. Reload the page and try again.",
 		"auth_internal": "Internal error. Try again in a moment.",
@@ -472,14 +478,6 @@ var funcs = template.FuncMap{
 			}
 		}
 		return m
-	},
-	"section_of": func(family string) string {
-		for _, s := range sections {
-			if s.family == family {
-				return s.title
-			}
-		}
-		return ""
 	},
 	"families_list": func() []string { return []string{"bolha", "gcn", "both"} },
 	"levels_list":   func() []string { return []string{"patch", "minor", "major", "rebuild"} },

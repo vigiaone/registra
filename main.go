@@ -1,6 +1,6 @@
-// registra is the bolha's release log: each batch of upgrades becomes a round, sent as a
-// draft by the agent that did the work, and published by a person to updates.bolha.io and,
-// as one post, to the @atualizacoes account on bolha.us. See README.md.
+// registra is a release log for your services: each batch of upgrades becomes a round, sent as a
+// draft by the agent that did the work, and published by a person to the site and, as one post,
+// to a Mastodon account. See README.md.
 package main
 
 import (
@@ -56,6 +56,7 @@ type config struct {
 	maxChars   int                          // the instance's post limit
 	plain      bool                         // the post goes out as plain text, for an instance that does not render Markdown
 	instance   string                       // the Mastodon instance of the official account
+	account    string                       // the posting account's name, for the footer; empty = not shown
 	token      string                       // the official account's token; empty = posting off
 	visibility string
 	feedIDBase string   // base of the feed entry ids; kept on the first domain so readers see no repeats
@@ -130,10 +131,11 @@ func loadConfigFrom(get func(string) string, withAuth bool) (config, error) {
 	c := config{
 		listen:     env("REGISTRA_LISTEN", ":8080"),
 		lang:       env("REGISTRA_LANG", "pt"),
-		family:     env("REGISTRA_FAMILY", "bolha"),
+		family:     env("REGISTRA_FAMILY", "gcn"),
 		dataDir:    env("REGISTRA_DATA_DIR", "data"),
 		baseURL:    strings.TrimRight(env("REGISTRA_BASE_URL", ""), "/"),
 		instance:   strings.TrimRight(get("REGISTRA_MASTODON_INSTANCE"), "/"),
+		account:    strings.TrimPrefix(get("REGISTRA_POST_ACCOUNT"), "@"),
 		token:      strings.TrimSpace(get("REGISTRA_MASTODON_TOKEN")),
 		visibility: env("REGISTRA_POST_VISIBILITY", "public"),
 		metrics:    metrics.Config{Listen: get("REGISTRA_METRICS_LISTEN")},
@@ -155,6 +157,13 @@ func loadConfigFrom(get func(string) string, withAuth bool) (config, error) {
 	if c.family != "bolha" && c.family != "gcn" {
 		return c, fmt.Errorf("REGISTRA_FAMILY must be bolha or gcn, got %q", c.family)
 	}
+	for _, t := range c.texts { // the post has one language, the installation's, whoever looks at it
+		for _, f := range sectionOrder {
+			if v, ok := c.texts[c.lang]["post_"+f]; ok {
+				t["post_"+f] = v
+			}
+		}
+	}
 	if _, _, err := net.SplitHostPort(c.listen); err != nil {
 		return c, fmt.Errorf("REGISTRA_LISTEN must be host:port or :port, got %q", c.listen)
 	}
@@ -166,6 +175,9 @@ func loadConfigFrom(get func(string) string, withAuth bool) (config, error) {
 	}
 	if c.token != "" && c.instance == "" {
 		return c, fmt.Errorf("REGISTRA_MASTODON_INSTANCE is required with REGISTRA_MASTODON_TOKEN: the https URL of the posting account's instance")
+	}
+	if c.account != "" && !accountRE.MatchString(c.account) {
+		return c, fmt.Errorf("REGISTRA_POST_ACCOUNT must be the account's name alone, without the instance, like releases")
 	}
 	if c.links, err = parseLinkDomains(get("REGISTRA_LINK_DOMAINS")); err != nil {
 		return c, err
@@ -331,7 +343,7 @@ func newServer(cfg config, st *store, tmpl *template.Template) (*server, error) 
 }
 
 // usage grows with the optional parts' commands (report.go adds report-all).
-var usage = `registra: the bolha's release log.
+var usage = `registra: a release log for your services.
 
   registra                      serve (settings: registra.yaml named by REGISTRA_CONFIG; secrets
                                 in the environment: config.example.yaml, panel.env.example)

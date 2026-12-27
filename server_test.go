@@ -474,7 +474,7 @@ func TestConfig(t *testing.T) {
 		return loadConfigFrom(func(k string) string { return set[k] }, withAuth)
 	}
 	c, err := load(false)
-	if err != nil || c.listen != ":8080" || c.lang != "pt" || c.family != "bolha" || c.maxChars != 2400 || c.visibility != "public" || c.token != "" || c.tags != "" ||
+	if err != nil || c.listen != ":8080" || c.lang != "pt" || c.family != "gcn" || c.maxChars != 2400 || c.visibility != "public" || c.token != "" || c.tags != "" ||
 		c.instance != "" || c.links != nil {
 		t.Fatalf("defaults: %+v %v", c, err)
 	}
@@ -714,6 +714,9 @@ func TestPublishToMastodon(t *testing.T) {
 		t.Fatalf("visibility changed under the page: %d, %d posts", w.Code, f.masto.postCount())
 	}
 	f.s.setPosting(f.s.cfg)
+	ps := *f.s.live.Load()
+	ps.titles = houseTitles
+	f.s.live.Store(&ps)
 	hash, csrf, cc = f.draftForm(d.ID, c)
 	w := f.post("/drafts/"+d.ID+"/publish", url.Values{"hash": {hash}, "mode": {"mastodon"}, "csrf": {csrf}}, "same-origin", c, cc)
 	if w.Code != 303 || w.Header().Get("Location") != "/r/"+d.ID {
@@ -792,7 +795,7 @@ func TestViewerCannotPublishOrEdit(t *testing.T) {
 	if w.Code != 200 || reHash.MatchString(w.Body.String()) || strings.Contains(w.Body.String(), `action="/drafts/`+d.ID+`"`) {
 		t.Fatalf("viewer page: %d", w.Code)
 	}
-	if w := f.post("/drafts/"+d.ID+"/publish", url.Values{"hash": {roundHash(d, toot(d, f.s.link(d.ID), f.s.cfg.tags), "public")}, "mode": {"mastodon"}}, "same-origin", c); w.Code != 403 {
+	if w := f.post("/drafts/"+d.ID+"/publish", url.Values{"hash": {roundHash(d, toot(d, f.s.link(d.ID), f.s.cfg.tags, f.s.posting().titles), "public")}, "mode": {"mastodon"}}, "same-origin", c); w.Code != 403 {
 		t.Errorf("viewer publish: %d", w.Code)
 	}
 	if w := f.post("/drafts/"+d.ID+"/discard", nil, "same-origin", c); w.Code != 403 {

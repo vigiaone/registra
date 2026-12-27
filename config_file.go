@@ -99,6 +99,7 @@ type filePosting struct {
 	Tags       []string `yaml:"tags"`
 	MaxChars   *int     `yaml:"max_chars"`
 	Markdown   *bool    `yaml:"markdown"`
+	Account    *string  `yaml:"account"`
 }
 
 // fileKeys: each file key and the variable it stands for, in the file's order.
@@ -120,6 +121,7 @@ var fileKeys = []struct{ key, env string }{
 	{"posting.tags", "REGISTRA_POST_TAGS"},
 	{"posting.max_chars", "REGISTRA_MAX_CHARS"},
 	{"posting.markdown", "REGISTRA_POST_MARKDOWN"},
+	{"posting.account", "REGISTRA_POST_ACCOUNT"},
 	{"metrics.listen", "REGISTRA_METRICS_LISTEN"},
 	{"updates.check", "REGISTRA_UPDATES_CHECK"},
 	// the optional parts append theirs (report.go: vigia_central.*)
@@ -384,7 +386,8 @@ func parseConfigFile(data []byte) (fileSettings, error) {
 		errs = append(errs, parse(fc, f))
 	}
 	if fc.Posting != nil {
-		errs = append(errs, str("REGISTRA_MASTODON_INSTANCE", fc.Posting.Instance), str("REGISTRA_POST_VISIBILITY", fc.Posting.Visibility))
+		errs = append(errs, str("REGISTRA_MASTODON_INSTANCE", fc.Posting.Instance), str("REGISTRA_POST_VISIBILITY", fc.Posting.Visibility),
+			str("REGISTRA_POST_ACCOUNT", fc.Posting.Account))
 		if fc.Posting.Tags != nil {
 			for _, t := range fc.Posting.Tags {
 				if strings.ContainsAny(t, " ,") {

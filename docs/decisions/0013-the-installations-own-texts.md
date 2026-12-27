@@ -24,3 +24,6 @@ else's services.
 - An installation of the bolha without `texts` shows the general ones.
 - The section titles of the Mastodon post (`## Bolha Updates`) are still in the code, because
   `import-mastodon` reads them back.
+
+Since 1.8.0 the titles of the post's sections are own texts too (`post_bolha`, `post_gcn`, `post_both`, always in
+the installation's language: the post has one), and the footer names the posting account from `posting.account`.

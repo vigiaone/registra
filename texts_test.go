@@ -61,3 +61,29 @@ func TestOwnTextsRefused(t *testing.T) {
 		}
 	}
 }
+
+// The post speaks the installation's language and uses its own titles, whoever looks at it.
+func TestPostTitles(t *testing.T) {
+	get := func(m map[string]string) func(string) string {
+		return func(k string) string { return m[k] }
+	}
+	c, err := loadConfigFrom(get(map[string]string{"REGISTRA_BASE_URL": "https://x.example", "REGISTRA_LANG": "en", "REGISTRA_POST_ACCOUNT": "@releases",
+		"REGISTRA_TEXTS": `{"en":{"post_gcn":"Ours"},"pt":{"post_gcn":"Nossos"}}`}), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, lang := range []string{"pt", "en"} {
+		if got := sectionTitles(c.texts[lang]); got["gcn"] != "Ours" || got["bolha"] != "Community updates" {
+			t.Errorf("%s: %v", lang, got)
+		}
+	}
+	if name, url := accountLink("https://social.example", c.account); name != "@releases@social.example" || url != "https://social.example/@releases" {
+		t.Errorf("%s %s", name, url)
+	}
+	if name, _ := accountLink("https://social.example", ""); name != "" {
+		t.Errorf("an account nobody named: %s", name)
+	}
+	if _, err := loadConfigFrom(get(map[string]string{"REGISTRA_POST_ACCOUNT": `x"><script>`}), false); err == nil {
+		t.Error("an account name with markup was accepted")
+	}
+}

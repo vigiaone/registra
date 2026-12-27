@@ -158,7 +158,9 @@ type page struct {
 	User    *auth.User // signed in, if anyone
 	Editor  bool
 	Posting bool // posting to Mastodon is on: only then the pages point to the account
-	CSRF    template.HTML
+	// Account and AccountURL are the posting account in the footer (posting.account), "" = not shown
+	Account, AccountURL string
+	CSRF                template.HTML
 
 	Data any // the page's own data
 }
@@ -174,6 +176,7 @@ func (s *server) text(lang string) map[string]string {
 func (s *server) newPage(w http.ResponseWriter, r *http.Request) page {
 	lang := s.language(w, r)
 	p := page{Lang: lang, Family: s.cfg.family, T: s.text(lang), Version: version, Release: s.latest.View("registra", version, lang, false), Path: r.URL.Path, Public: true, Posting: s.masto.enabled()}
+	p.Account, p.AccountURL = accountLink(s.cfg.instance, s.cfg.account)
 	if u, ok := s.auth.User(r); ok {
 		p.Release = s.latest.View("registra", version, lang, u.Level >= auth.Admin)
 		p.User = &u
@@ -193,7 +196,7 @@ func (s *server) private(w http.ResponseWriter, r *http.Request, p *page) {
 func (s *server) handleAPIDocs(w http.ResponseWriter, r *http.Request) {
 	p := s.newPage(w, r)
 	T, base := p.T, s.cfg.baseURL
-	o := apidocs.Options{App: "registra", Kicker: "registra", BaseURL: base, Lang: p.Lang, Lede: T["api_lede"], Rule: T["api_rule"],
+	o := apidocs.Options{App: "registra", Kicker: "vigia · registra", BaseURL: base, Lang: p.Lang, Lede: T["api_lede"], Rule: T["api_rule"],
 		Scopes: []apidocs.Def{{Name: scopeDrafts, What: T["api_scope_drafts"]}},
 		Examples: []apidocs.Example{
 			{Title: T["api_ex_search"], Code: "API=" + base + "/api/v1\ncurl -s \"$API/search?q=mastodon\""},
@@ -254,11 +257,12 @@ func (s *server) render(w http.ResponseWriter, status int, name string, data pag
 type postSettings struct {
 	tags, visibility string
 	maxChars         int
-	plain            bool // posting.markdown: false
+	plain            bool              // posting.markdown: false
+	titles           map[string]string // the post's section titles (texts)
 }
 
 func (s *server) setPosting(c config) {
-	s.live.Store(&postSettings{tags: c.tags, visibility: c.visibility, maxChars: c.maxChars, plain: c.plain})
+	s.live.Store(&postSettings{tags: c.tags, visibility: c.visibility, maxChars: c.maxChars, plain: c.plain, titles: sectionTitles(s.text(s.cfg.lang))})
 }
 
 // posting is the posting settings in force.
