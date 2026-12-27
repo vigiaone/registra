@@ -15,6 +15,7 @@
 <div class="wrap">
 <header class="top">
   <a class="brand" href="/"><span class="bubble"></span>{{.T.title}}</a>
+  {{.Release.Header}}
   <nav class="toplinks">
     <a class="toggle" href="/"{{if eq .Path "/"}} aria-current="page"{{end}}>{{.T.nav_rounds}}</a>
     <a class="toggle" href="/apps"{{if eq .Path "/apps"}} aria-current="page"{{end}}>{{.T.nav_apps}}</a>
@@ -31,7 +32,7 @@
 {{end}}
 {{define "foot"}}</main>
 <footer>
-  <a href="/release-notes">registra {{.Version}}</a> ·
+  <a href="/release-notes">registra {{.Version}}</a> · {{.Release.Footer}} ·
   <a href="https://gitlab.gutocarvalho.net/open/vigia/registra">{{.T.source}}</a> ·
   {{if eq .Family "gcn"}}{{.T.part_of_gcn}} <a href="https://gutocarvalho.net">gutocarvalho.net</a>{{else}}{{.T.part_of}} <a href="https://bolha.io">bolha.io</a>{{end}}
   {{if .Posting}}· <a href="https://bolha.us/@atualizacoes">@atualizacoes@bolha.us</a>{{end}}

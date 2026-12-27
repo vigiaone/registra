@@ -482,6 +482,11 @@ locally, with only Docker and git. [CONTRIBUTING.md](CONTRIBUTING.md) has the re
 (public; also tagged `X.Y.Z` and `latest`); pin the `X.Y.Z-BUILD` tag in production. What changed
 in each one: [CHANGELOG](CHANGELOG.md), also at `/release-notes`.
 
+The panel shows the running version at the top and, in the footer, where it runs. Once a day it looks
+up the latest one in the public repository and registry and tells the administrators, on the page,
+when there is a new version. Nothing about the installation is sent; `updates.check: false` in
+`registra.yaml` turns it off.
+
 ## Metrics and logs
 
 With `metrics.listen` set in `registra.yaml` (`127.0.0.1:9090`; in a container `":9090"`), the server answers `GET /metrics` on that port, in the Prometheus text

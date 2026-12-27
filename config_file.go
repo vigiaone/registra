@@ -15,6 +15,7 @@ import (
 	"gitlab.gutocarvalho.net/open/base/goweb/auth"
 	"gitlab.gutocarvalho.net/open/base/goweb/confkit"
 	"gitlab.gutocarvalho.net/open/base/goweb/metrics"
+	"gitlab.gutocarvalho.net/open/base/goweb/release"
 	"go.yaml.in/yaml/v4"
 )
 
@@ -70,6 +71,8 @@ type fileConfig struct {
 	Posting     *filePosting `yaml:"posting"`
 	// Metrics: the /metrics listener (goweb metrics, its decision 0018)
 	Metrics metrics.Config `yaml:"metrics"`
+	// Updates: the daily lookup of new versions (goweb release, its decision 0022)
+	Updates release.Config `yaml:"updates"`
 
 	// report.go: vigia_central
 	reportFileKeys `yaml:",inline"` // remove this line with report.go
@@ -114,6 +117,7 @@ var fileKeys = []struct{ key, env string }{
 	{"posting.max_chars", "REGISTRA_MAX_CHARS"},
 	{"posting.markdown", "REGISTRA_POST_MARKDOWN"},
 	{"metrics.listen", "REGISTRA_METRICS_LISTEN"},
+	{"updates.check", "REGISTRA_UPDATES_CHECK"},
 	// the optional parts append theirs (report.go: vigia_central.*)
 }
 
@@ -392,6 +396,9 @@ func parseConfigFile(data []byte) (fileSettings, error) {
 		f["REGISTRA_METRICS_LISTEN"] = fc.Metrics.Listen
 	}
 	errs = append(errs, fc.Metrics.Check())
+	if fc.Updates.Check != nil {
+		f["REGISTRA_UPDATES_CHECK"] = strconv.FormatBool(*fc.Updates.Check)
+	}
 	for _, err := range errs {
 		if err != nil {
 			return nil, err

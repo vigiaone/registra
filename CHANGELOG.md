@@ -4,6 +4,18 @@ All notable changes to registra (called updates up to 0.4). Versions follow
 [SemVer](https://semver.org/); images are published as
 `registry.gutocarvalho.net/images/registra:<version>-<build>`.
 
+## 1.6.0 — 2026-12-27
+
+### Added
+- The running version beside the name at the top of every page, and in the footer where registra runs
+  (Kubernetes, Docker, Podman or directly on the machine).
+- Administrators see a notice at the top when a new version is out. The panel looks it up once a day
+  in the public repository and registry, and sends nothing about the installation;
+  `updates.check: false` turns it off (goweb 0.41, its decision 0022).
+
+### Fixed
+- On a phone the links at the top wrap, instead of running off the screen.
+
 ## 1.5.0 — 2026-12-27
 
 ### Added

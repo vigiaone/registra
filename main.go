@@ -32,6 +32,7 @@ import (
 	"gitlab.gutocarvalho.net/open/base/goweb/auth/authdb"
 	"gitlab.gutocarvalho.net/open/base/goweb/confkit"
 	"gitlab.gutocarvalho.net/open/base/goweb/probe"
+	"gitlab.gutocarvalho.net/open/base/goweb/release"
 )
 
 //go:embed templates/*.html
@@ -62,6 +63,7 @@ type config struct {
 	roles      string   // sign_in.roles as given (shown by /api/v1/config)
 	signIn     string   // sign_in.instance (shown by /api/v1/config)
 	auth       auth.Config
+	updates    bool           // updates.check: look up new versions once a day
 	metrics    metrics.Config // metrics.listen: the /metrics listener; off when empty
 
 	// report.go: vigia_central and instance_name
@@ -134,6 +136,7 @@ func loadConfigFrom(get func(string) string, withAuth bool) (config, error) {
 		token:      strings.TrimSpace(get("REGISTRA_MASTODON_TOKEN")),
 		visibility: env("REGISTRA_POST_VISIBILITY", "public"),
 		metrics:    metrics.Config{Listen: get("REGISTRA_METRICS_LISTEN")},
+		updates:    get("REGISTRA_UPDATES_CHECK") != "false",
 	}
 	c.db = dbTarget(get)
 	c.authDB = strings.TrimSpace(get(authDBEnv))
@@ -415,6 +418,10 @@ func main() {
 	}
 	if cf.rl != nil {
 		go cf.rl.Run(ctx, configEvery, s.applyConfig, func(err error) { log.Printf("config: refused, the last good one stays: %v", err) })
+	}
+	if cfg.updates {
+		s.latest = release.New("open/vigia", "registra")
+		go s.latest.Run(ctx)
 	}
 	if err := m.Start(ctx, cfg.metrics.Listen); err != nil {
 		logkit.Fatal(err)
