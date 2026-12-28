@@ -68,6 +68,9 @@ is posted and the page shows the new text.
 
 ## Install
 
+> **Want the whole stack?** [instala](https://gitlab.gutocarvalho.net/open/vigia/instala) puts the central panel, the sign-in and the four main
+> modules on one machine with a few commands; this section installs registra on its own.
+
 registra is made and tested for containers: Docker Compose, described here, or
 [Kubernetes](#other-ways-to-run). Running it outside one is not recommended. It runs on any host with Docker. [`docker-compose.yml`](docker-compose.yml) brings
 everything it needs: registra and PostgreSQL. There is no worker; the one container serves the
