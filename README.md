@@ -481,6 +481,17 @@ one medium finding (concurrent publish could post twice) and four low ones (prev
 over the text, no cap on drafts per token, foreign domains and lookalike letters accepted,
 link match by prefix), all fixed with tests. No pentest (layer 3) yet.
 
+**What is inside: the SBOM.** Each image carries the list of the packages and Go modules in it (SPDX), one per
+platform, attached in the registry. To read it without pulling the image:
+
+```sh
+docker buildx imagetools inspect registry.gutocarvalho.net/images/registra:latest \
+  --format '{{json (index .SBOM "linux/amd64").SPDX}}' > registra.spdx.json
+```
+
+`trivy sbom registra.spdx.json` lists the vulnerabilities known today in the Go modules. For the packages of the base
+image too, scan the image itself: `trivy image registry.gutocarvalho.net/images/registra:latest`.
+
 **Reporting a vulnerability.** Write to contato@gutocarvalho.net. Please don't open a public
 issue for it.
 
