@@ -4,6 +4,20 @@ All notable changes to registra (called updates up to 0.4). Versions follow
 [SemVer](https://semver.org/); images are published as
 `registry.gutocarvalho.net/images/registra:<version>-<build>`.
 
+## 1.9.0 — 2026-12-30
+
+### Added
+- "Report a problem" in the header, and a block above the footer to report a problem or ask for a feature on
+  [Relata](https://relata.gutocarvalho.net), where an e-mail address is enough. The sign-in page has them too.
+  They are links with the app's name and version, and nothing is sent until a click. `feedback.show: false` takes them
+  off and `feedback.url` names another Relata. `feedback.help` adds a line for whoever has a problem with their own
+  account, with the address of your help desk.
+
+### Changed
+- The menu is in two lines, as in the central panel: API, release notes, RSS and language at the top; the sections
+  on a line of their own below, which stays in sight while the page scrolls. "Report a problem" is at its end.
+- goweb 0.56.0 and the family's ui 0.8.0.
+
 ## 1.8.0 — 2026-12-27
 
 ### Changed

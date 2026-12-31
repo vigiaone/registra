@@ -10,6 +10,7 @@ import (
 	"flag"
 	"fmt"
 	"gitlab.gutocarvalho.net/open/base/goweb/apidocs"
+	"gitlab.gutocarvalho.net/open/base/goweb/feedback"
 	"gitlab.gutocarvalho.net/open/base/goweb/logkit"
 	"gitlab.gutocarvalho.net/open/base/goweb/metrics"
 	"html/template"
@@ -65,8 +66,9 @@ type config struct {
 	roles      string   // sign_in.roles as given (shown by /api/v1/config)
 	signIn     string   // sign_in.instance (shown by /api/v1/config)
 	auth       auth.Config
-	updates    bool           // updates.check: look up new versions once a day
-	metrics    metrics.Config // metrics.listen: the /metrics listener; off when empty
+	updates    bool            // updates.check: look up new versions once a day
+	metrics    metrics.Config  // metrics.listen: the /metrics listener; off when empty
+	feedback   feedback.Config // the links to report a problem
 
 	// report.go: vigia_central and instance_name
 	reportConfig // remove this line with report.go
@@ -139,6 +141,7 @@ func loadConfigFrom(get func(string) string, withAuth bool) (config, error) {
 		token:      strings.TrimSpace(get("REGISTRA_MASTODON_TOKEN")),
 		visibility: env("REGISTRA_POST_VISIBILITY", "public"),
 		metrics:    metrics.Config{Listen: get("REGISTRA_METRICS_LISTEN")},
+		feedback:   feedbackConfig(get("REGISTRA_FEEDBACK_SHOW"), get("REGISTRA_FEEDBACK_URL"), get("REGISTRA_FEEDBACK_HELP")),
 		updates:    get("REGISTRA_UPDATES_CHECK") != "false",
 	}
 	c.db = dbTarget(get)
@@ -327,6 +330,7 @@ func newServer(cfg config, st *store, tmpl *template.Template) (*server, error) 
 	}
 	ac.Title, ac.Family, ac.Version = "registra", cfg.family, version
 	ac.Lang = s.language
+	ac.Feedback = func(lang string) feedback.View { return s.cfg.feedback.View("registra", version, lang) }
 	ac.OnError = func(w http.ResponseWriter, r *http.Request, status int, key string) {
 		p := s.newPage(w, r)
 		p.Status, p.ErrKey, p.Public = status, key, false
@@ -545,4 +549,10 @@ func runCommand(args []string, out io.Writer) error {
 		return cmd(cfg, args, out)
 	}
 	return fmt.Errorf("unknown command %q\n\n%s", args[0], usage)
+}
+
+// feedbackConfig is the file's feedback section: the links to report a problem (goweb feedback).
+func feedbackConfig(show, url, help string) feedback.Config {
+	on := show != "false"
+	return feedback.Config{Show: &on, URL: url, Help: help}
 }

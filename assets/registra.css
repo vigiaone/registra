@@ -149,6 +149,3 @@ form.inline{display:inline;margin:0}
 .search-go button{width:100%}
 .search-msg{margin:18px 0 10px;color:var(--text-dim)}
 .search-msg strong{color:var(--text);font-variant-numeric:tabular-nums}
-
-/* on a phone the links at the top wrap, so none is cut off */
-@media (max-width:720px){.toplinks{flex-wrap:wrap;row-gap:8px}.toplinks .toggle{white-space:nowrap}}

@@ -1032,7 +1032,7 @@ func TestImportIsIdempotentAndNeverPosts(t *testing.T) {
 // publishes finds the way in; signed out it leads to the sign-in and back to /drafts.
 func TestDraftsLinkSignedOut(t *testing.T) {
 	f := newFixture(t, false)
-	if body := f.get("/").Body.String(); !strings.Contains(body, `<a class="toggle" href="/drafts">`) {
+	if body := f.get("/").Body.String(); !strings.Contains(body, `<a href="/drafts">`) {
 		t.Fatal("no drafts link in the header for a signed-out visitor")
 	}
 	w := f.get("/drafts")

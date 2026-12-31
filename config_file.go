@@ -14,6 +14,7 @@ import (
 	"gitlab.gutocarvalho.net/open/base/goweb/api"
 	"gitlab.gutocarvalho.net/open/base/goweb/auth"
 	"gitlab.gutocarvalho.net/open/base/goweb/confkit"
+	"gitlab.gutocarvalho.net/open/base/goweb/feedback"
 	"gitlab.gutocarvalho.net/open/base/goweb/metrics"
 	"gitlab.gutocarvalho.net/open/base/goweb/release"
 	"go.yaml.in/yaml/v4"
@@ -74,6 +75,8 @@ type fileConfig struct {
 	Posting     *filePosting                 `yaml:"posting"`
 	// Metrics: the /metrics listener (goweb metrics, its decision 0018)
 	Metrics metrics.Config `yaml:"metrics"`
+	// Feedback: the links to report a problem or ask for a feature (goweb feedback, its decision 0029)
+	Feedback feedback.Config `yaml:"feedback"`
 	// Updates: the daily lookup of new versions (goweb release, its decision 0022)
 	Updates release.Config `yaml:"updates"`
 
@@ -123,6 +126,9 @@ var fileKeys = []struct{ key, env string }{
 	{"posting.markdown", "REGISTRA_POST_MARKDOWN"},
 	{"posting.account", "REGISTRA_POST_ACCOUNT"},
 	{"metrics.listen", "REGISTRA_METRICS_LISTEN"},
+	{"feedback.show", "REGISTRA_FEEDBACK_SHOW"},
+	{"feedback.url", "REGISTRA_FEEDBACK_URL"},
+	{"feedback.help", "REGISTRA_FEEDBACK_HELP"},
 	{"updates.check", "REGISTRA_UPDATES_CHECK"},
 	// the optional parts append theirs (report.go: vigia_central.*)
 }
@@ -408,6 +414,16 @@ func parseConfigFile(data []byte) (fileSettings, error) {
 		f["REGISTRA_METRICS_LISTEN"] = fc.Metrics.Listen
 	}
 	errs = append(errs, fc.Metrics.Check())
+	if v := fc.Feedback.Show; v != nil {
+		f["REGISTRA_FEEDBACK_SHOW"] = strconv.FormatBool(*v)
+	}
+	if v := fc.Feedback.URL; v != "" {
+		f["REGISTRA_FEEDBACK_URL"] = v
+	}
+	if v := fc.Feedback.Help; v != "" {
+		f["REGISTRA_FEEDBACK_HELP"] = v
+	}
+	errs = append(errs, fc.Feedback.Check())
 	if fc.Updates.Check != nil {
 		f["REGISTRA_UPDATES_CHECK"] = strconv.FormatBool(*fc.Updates.Check)
 	}

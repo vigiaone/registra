@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"gitlab.gutocarvalho.net/open/base/goweb/apidocs"
+	"gitlab.gutocarvalho.net/open/base/goweb/feedback"
 	"html/template"
 	"io/fs"
 	"log"
@@ -145,7 +146,8 @@ type page struct {
 	Family   string // bolha | gcn: picks the accent and the "part of" link (VISUAL.md)
 	T        map[string]string
 	Version  string
-	Release  release.View // the version, the notice of a new one, where it runs
+	Feedback feedback.View // where to report a problem
+	Release  release.View  // the version, the notice of a new one, where it runs
 	Path     string
 	Notes    bool
 	APIDocsP bool          // the menu marks API as the current page
@@ -175,7 +177,7 @@ func (s *server) text(lang string) map[string]string {
 
 func (s *server) newPage(w http.ResponseWriter, r *http.Request) page {
 	lang := s.language(w, r)
-	p := page{Lang: lang, Family: s.cfg.family, T: s.text(lang), Version: version, Release: s.latest.View("registra", version, lang, false), Path: r.URL.Path, Public: true, Posting: s.masto.enabled()}
+	p := page{Lang: lang, Family: s.cfg.family, T: s.text(lang), Version: version, Release: s.latest.View("registra", version, lang, false), Feedback: s.cfg.feedback.View("registra", version, lang), Path: r.URL.Path, Public: true, Posting: s.masto.enabled()}
 	p.Account, p.AccountURL = accountLink(s.cfg.instance, s.cfg.account)
 	if u, ok := s.auth.User(r); ok {
 		p.Release = s.latest.View("registra", version, lang, u.Level >= auth.Admin)

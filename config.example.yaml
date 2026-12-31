@@ -47,6 +47,13 @@ posting:
   # account: releases                   # its name there; the footer links to it
   markdown: true                         # false on an instance that does not render Markdown, as a stock Mastodon
 
+# The links to report a problem or ask for a feature on Relata: plain links, nothing is sent until a click.
+# Shown when left out; url names another Relata.
+# feedback:
+#   show: false
+#   url: https://relata.example.org
+#   help: https://help.example.org   # adds a line on where problems with a person's account go
+
 # /metrics for Prometheus, on a port of its own (off when left out). It asks for no token: publish
 # it on 127.0.0.1 only, never through the reverse proxy. Changes on restart.
 # metrics:
